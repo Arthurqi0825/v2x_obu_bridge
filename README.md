@@ -56,7 +56,7 @@ roslaunch v2x_obu_bridge obu_bridge.launch
 ```text
 OBU:        192.168.0.101:7201
 本机监听:   0.0.0.0:7202
-device_id: 主机名
+device_id: <主机名>-<device_uid 前 8 位>
 device_uid: SHA256(machine-id + MAC) 的前 128 位
 ```
 
@@ -83,7 +83,7 @@ Swarm-LIO2 的 UDP bridge 从本机 IP 最后一段生成无人机 ID，并用 b
 区分重启会话。本项目沿用“稳定身份 + 启动会话”的思路，但不依赖 IP：
 
 ```text
-device_id   人可读名称，默认主机名
+device_id   人可读名称，默认 `<主机名>-<UID 前 8 位>`
 device_uid  128 位稳定设备主键，默认由 machine-id 和 MAC 派生
 session_id  bridge 每次启动生成的随机 64 位会话号
 message_id  从随机 32 位初值递增

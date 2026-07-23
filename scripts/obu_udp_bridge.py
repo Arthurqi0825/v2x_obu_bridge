@@ -39,10 +39,14 @@ WIRE_HEADER = struct.Struct("!4sBBBBIIQQIHHIIHHHH")
 
 class ObuUdpBridge(object):
     def __init__(self):
-        configured_id = rospy.get_param("~device_id", "").strip()
-        self.device_id = configured_id or socket.gethostname().split(".")[0]
         configured_uid = rospy.get_param("~device_uid", "").strip()
         self.device_uid = self._resolve_device_uid(configured_uid)
+        configured_id = rospy.get_param("~device_id", "").strip()
+        hostname = socket.gethostname().split(".")[0]
+        self.device_id = configured_id or "%s-%s" % (
+            hostname,
+            self.device_uid[:8],
+        )
         self.session_id = struct.unpack("!Q", os.urandom(8))[0]
         self.reject_identity_conflicts = bool(
             rospy.get_param("~reject_identity_conflicts", True)

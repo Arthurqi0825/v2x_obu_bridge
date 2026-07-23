@@ -1,6 +1,6 @@
-# Works without per-device edits. The bridge derives device_id from hostname and
-# device_uid from machine-id + MAC address. Set these only when explicit names
-# are required.
+# Works without per-device edits. The bridge derives device_uid from machine-id
+# + MAC, then device_id as "<hostname>-<UID first 8 chars>". Set these only when
+# explicit names are required.
 device_id: ""
 device_uid: ""
 
