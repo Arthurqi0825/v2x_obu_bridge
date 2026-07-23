@@ -1,0 +1,14 @@
+<launch>
+  <arg name="bridge_config"
+       default="$(find v2x_obu_bridge)/config/default.yaml"/>
+  <arg name="ublox_config"
+       default="$(find ublox_driver)/config/driver_config.yaml"/>
+
+  <include file="$(find ublox_driver)/launch/ublox_driver.launch">
+    <arg name="config_path" value="$(arg ublox_config)"/>
+  </include>
+
+  <include file="$(find v2x_obu_bridge)/launch/receiver_pvt_example.launch">
+    <arg name="config" value="$(arg bridge_config)"/>
+  </include>
+</launch>

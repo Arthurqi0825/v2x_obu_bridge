@@ -1,6 +1,5 @@
 from __future__ import print_function
 
-import importlib.util
 import json
 import os
 import sys
@@ -8,6 +7,12 @@ import threading
 import types
 import unittest
 from collections import OrderedDict
+
+try:
+    import importlib.util as importlib_util
+except ImportError:
+    importlib_util = None
+    import imp
 
 
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,9 +32,15 @@ class FakeTime(object):
         return self.secs * 1000000000 + self.nsecs
 
 
+class DummyHeader(object):
+    def __init__(self):
+        self.stamp = None
+        self.frame_id = ""
+
+
 class DummyMessage(object):
     def __init__(self, **kwargs):
-        self.header = types.SimpleNamespace(stamp=None, frame_id="")
+        self.header = DummyHeader()
         self.__dict__.update(kwargs)
 
 
@@ -76,7 +87,8 @@ class FakeSocket(object):
         self.datagrams = []
 
     def sendto(self, payload, address):
-        self.datagrams.append((bytes(payload), address))
+        wire_bytes = BRIDGE.ObuUdpBridge._bytearray_to_bytes(bytearray(payload))
+        self.datagrams.append((wire_bytes, address))
 
 
 def load_bridge_module():
@@ -110,12 +122,13 @@ def load_bridge_module():
     sys.modules["v2x_obu_bridge"] = bridge_package
     sys.modules["v2x_obu_bridge.msg"] = bridge_messages
 
-    spec = importlib.util.spec_from_file_location(
-        "v2x_obu_bridge_script_under_test", BRIDGE_PATH
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    module_name = "v2x_obu_bridge_script_under_test"
+    if importlib_util is not None:
+        spec = importlib_util.spec_from_file_location(module_name, BRIDGE_PATH)
+        module = importlib_util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    return imp.load_source(module_name, BRIDGE_PATH)
 
 
 BRIDGE = load_bridge_module()
@@ -157,7 +170,9 @@ def make_receiver():
 class BridgeProtocolTest(unittest.TestCase):
     def test_fragmentation_crc_reassembly_and_duplicate_window(self):
         sender = make_sender()
-        payload = bytes(bytearray(index % 251 for index in range(900)))
+        payload = BRIDGE.ObuUdpBridge._bytearray_to_bytes(
+            bytearray(index % 251 for index in range(900))
+        )
         sender._send_payload(
             BRIDGE.TYPE_GNSS_RAW,
             1,

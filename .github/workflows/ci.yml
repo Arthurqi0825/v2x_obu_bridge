@@ -15,23 +15,54 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m py_compile scripts/*.py tests/*.py
 
-  ros-noetic-build:
+  ros1-build:
     runs-on: ubuntu-latest
-    container: ros:noetic-ros-core-focal
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ros_distro: noetic
+            image: ros:noetic-ros-core-focal
+            python: python3
+          - ros_distro: melodic
+            image: ros:melodic-ros-core-bionic
+            python: python2
     steps:
       - uses: actions/checkout@v4
-      - name: Install ROS message dependencies
+      - name: Build and test ROS ${{ matrix.ros_distro }}
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            build-essential \
-            ros-noetic-geometry-msgs \
-            ros-noetic-sensor-msgs
-      - name: Build catkin package
-        shell: bash
-        run: |
-          source /opt/ros/noetic/setup.bash
-          mkdir -p /tmp/catkin_ws/src
-          ln -s "$GITHUB_WORKSPACE" /tmp/catkin_ws/src/v2x_obu_bridge
-          cd /tmp/catkin_ws
-          catkin_make
+          docker run --rm \
+            -e ROS_DISTRO="${{ matrix.ros_distro }}" \
+            -e TEST_PYTHON="${{ matrix.python }}" \
+            -v "$GITHUB_WORKSPACE:/tmp/catkin_ws/src/v2x_obu_bridge" \
+            "${{ matrix.image }}" \
+            bash -lc '
+              set -e
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential \
+                git \
+                libboost-all-dev \
+                libeigen3-dev \
+                libgoogle-glog-dev \
+                "ros-${ROS_DISTRO}-geometry-msgs" \
+                "ros-${ROS_DISTRO}-nav-msgs" \
+                "ros-${ROS_DISTRO}-roscpp" \
+                "ros-${ROS_DISTRO}-sensor-msgs"
+              git clone https://github.com/HKUST-Aerial-Robotics/gnss_comm.git \
+                /tmp/catkin_ws/src/gnss_comm
+              git -C /tmp/catkin_ws/src/gnss_comm checkout --detach \
+                a2035fec1cc427bba184d25ff1fde8dcf23c9ce1
+              git clone https://github.com/HKUST-Aerial-Robotics/ublox_driver.git \
+                /tmp/catkin_ws/src/ublox_driver
+              git -C /tmp/catkin_ws/src/ublox_driver checkout --detach \
+                7961ab78d93f63077445698c16186b7bfb37fd14
+              source "/opt/ros/${ROS_DISTRO}/setup.bash"
+              cd /tmp/catkin_ws
+              catkin_make
+              "${TEST_PYTHON}" -m unittest discover \
+                -s src/v2x_obu_bridge/tests -v
+              "${TEST_PYTHON}" -m py_compile \
+                src/v2x_obu_bridge/scripts/*.py \
+                src/v2x_obu_bridge/tests/*.py
+            '

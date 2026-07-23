@@ -1,10 +1,55 @@
 # v2x_obu_bridge
 
+[![ROS1 Melodic / Noetic CI](https://github.com/Arthurqi0825/v2x_obu_bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Arthurqi0825/v2x_obu_bridge/actions/workflows/ci.yml)
+
 面向 ROS1 的双向 UDP V2X bridge。它将车辆位置状态和 GNSS 原始观测通过
 OBU/RSU 透明传输链路发送到其他设备，并在接收端恢复成 ROS 消息。
 
 支持 ROS Melodic/Noetic、Python 2.7/3，无第三方 Python 依赖。默认配置适配
 CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
+
+> ROS Melodic 与 Noetic 均已停止官方维护，其中 Noetic 于 2025-05-31 EOL。
+> ROS 官方说明 EOL 后二进制包仍会保留，但不再提供新功能、安全更新或修复。
+> 本仓库继续验证这两种实机环境；生产设备应使用隔离网络、固定系统镜像并保存
+> 安装包或容器镜像。参见
+> [ROS 1 EOL 说明](https://www.ros.org/blog/noetic-eol/)。
+
+## 支持环境
+
+| ROS | 推荐系统 | Python | bridge CI | 适用场景 |
+|---|---|---:|---|---|
+| Melodic | Ubuntu 18.04 Bionic | 2.7 | `catkin_make` + Python 2 协议测试 | 既有 ROS1 设备 |
+| Noetic | Ubuntu 20.04 Focal | 3.x | `catkin_make` + Python 3 协议测试 | 推荐的新部署基线 |
+
+- 两种 ROS 环境使用同一套消息定义和 V2XC v5 线协议，可进行
+  `Melodic ↔ Noetic` 跨设备通信。
+- 不建议让两种发行版共用一个 ROS Master。每台设备运行自己的 ROS 环境，
+  由本 bridge 通过 UDP 交换数据。
+- GitHub Actions 在 `amd64` 官方 ROS 镜像上验证。代码不依赖特定 CPU 指令，
+  但 `arm64` 实机仍应执行本文的部署后检查。
+- ROS 官方最终镜像使用冻结的软件源快照，可参考
+  [`ros:melodic-ros-core-bionic`](https://hub.docker.com/_/ros) 和
+  [`ros:noetic-ros-core-focal`](https://hub.docker.com/_/ros)。
+
+## 系统结构
+
+```text
+GNSS receiver
+  └─ ublox_driver
+      ├─ /ublox_driver/receiver_pvt ── receiver_pvt_adapter ─┐
+      ├─ /ublox_driver/range_meas ─── gnss_comm_adapter ─────┤
+      └─ ephem/glo_ephem/iono/PPS ─── serialized adapter ────┤
+                                                            ▼
+                                              /v2x/tx/* → UDP bridge
+                                                            │
+Host A (Melodic/Noetic) ── UDP 7201 ── OBU/RSU/PC5 ── UDP 7202 ── Host B
+                                                            │
+                                                            ▼
+                                              UDP bridge → /v2x/rx/*
+```
+
+bridge 只负责 ROS 消息与 UDP 线协议之间的转换。OBU 可以是透明传输设备，也可在
+无 OBU 时把 `obu_ip` 指向另一台主机，先完成局域网直连测试。
 
 ## 功能
 
@@ -41,17 +86,24 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 
 默认示例使用 ENU：`x=east, y=north, z=up`。
 
-## 快速启动
+## 五分钟快速启动
+
+已有 ROS Melodic 或 Noetic 的设备可以直接执行：
 
 ```bash
-cd ~/catkin_ws/src
-git clone <本仓库 URL>
+mkdir -p ~/v2x_ws/src
+cd ~/v2x_ws/src
+git clone https://github.com/Arthurqi0825/v2x_obu_bridge.git
 ./v2x_obu_bridge/scripts/fetch_gnss_dependencies.sh  # 使用 u-blox 时
 cd ..
+source /opt/ros/$ROS_DISTRO/setup.bash
 catkin_make
 source devel/setup.bash
 roslaunch v2x_obu_bridge obu_bridge.launch
 ```
+
+如果只传输已有的 `/v2x/tx/*` 消息，不接入 `ublox_driver`，可以跳过
+`fetch_gnss_dependencies.sh`。
 
 无需编辑 YAML。默认值：
 
@@ -72,9 +124,195 @@ vcs import . < v2x_obu_bridge/dependencies.repos
 
 如需覆盖参数，复制 `config/default.yaml`，或直接设置私有参数。
 
+## 实机部署
+
+### 1. 部署前检查
+
+每台设备应满足：
+
+```bash
+echo "$ROS_DISTRO"                         # melodic 或 noetic
+test -f /opt/ros/$ROS_DISTRO/setup.bash
+ip -br address
+date --iso-8601=ns
+```
+
+建议在安装前记录：
+
+- 上位机 IP、OBU 管理 IP、发送端口和接收端口；
+- GNSS 串口设备名与波特率；
+- 设备用途和主机名；
+- 系统时间同步来源；
+- CPU 架构和 Ubuntu/ROS 镜像版本。
+
+不要在同一 shell 中交替 source Melodic 和 Noetic。执行过错误环境时，打开新终端
+再继续。
+
+### 2A. ROS Noetic / Ubuntu 20.04
+
+```bash
+source /opt/ros/noetic/setup.bash
+
+sudo apt-get update
+sudo apt-get install -y \
+  build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
+  python3-rosdep python3-vcstool \
+  ros-noetic-catkin ros-noetic-geometry-msgs ros-noetic-nav-msgs \
+  ros-noetic-roscpp ros-noetic-rospy ros-noetic-roslib \
+  ros-noetic-sensor-msgs ros-noetic-std-msgs
+```
+
+Noetic 节点使用 Python 3。验证：
+
+```bash
+python3 --version
+rosversion -d
+```
+
+### 2B. ROS Melodic / Ubuntu 18.04
+
+```bash
+source /opt/ros/melodic/setup.bash
+
+sudo apt-get update
+sudo apt-get install -y \
+  build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
+  python-rosdep python-vcstool \
+  ros-melodic-catkin ros-melodic-geometry-msgs ros-melodic-nav-msgs \
+  ros-melodic-roscpp ros-melodic-rospy ros-melodic-roslib \
+  ros-melodic-sensor-msgs ros-melodic-std-msgs
+```
+
+Melodic 默认使用 Python 2.7。不要把脚本强制改成 Python 3；catkin 生成的可执行
+包装会选择 Melodic 的解释器。验证：
+
+```bash
+python --version
+rosversion -d
+```
+
+### 3. 创建工作空间并安装源码
+
+两种发行版执行相同命令：
+
+```bash
+mkdir -p ~/v2x_ws/src
+cd ~/v2x_ws/src
+git clone https://github.com/Arthurqi0825/v2x_obu_bridge.git
+
+# 只有接入 HKUST u-blox 驱动时需要：
+./v2x_obu_bridge/scripts/fetch_gnss_dependencies.sh
+```
+
+脚本会固定 `gnss_comm` 和 `ublox_driver` 的已验证 revision。已有同名 Git 仓库时
+只报告版本，不覆盖用户内容。
+
+初始化 rosdep 的设备可跳过前两行。由于两种 ROS 均已 EOL，更新索引时包含 EOL
+发行版：
+
+```bash
+sudo rosdep init
+rosdep update --include-eol-distros
+cd ~/v2x_ws
+rosdep install --from-paths src --ignore-src -r -y --rosdistro "$ROS_DISTRO"
+```
+
+`gnss_comm` 的原始 `package.xml` 未完整声明 Eigen 与 glog，因此前面的
+`libeigen3-dev` 和 `libgoogle-glog-dev` 仍需显式安装。
+
+### 4. 编译与环境持久化
+
+```bash
+cd ~/v2x_ws
+source /opt/ros/$ROS_DISTRO/setup.bash
+catkin_make -DCMAKE_BUILD_TYPE=Release
+source ~/v2x_ws/devel/setup.bash
+
+rospack find v2x_obu_bridge
+rosmsg show v2x_obu_bridge/V2XPosition
+```
+
+按设备使用的发行版选择一个配置块写入 `~/.bashrc`：
+
+```bash
+# Noetic
+source /opt/ros/noetic/setup.bash
+source ~/v2x_ws/devel/setup.bash
+
+# Melodic
+source /opt/ros/melodic/setup.bash
+source ~/v2x_ws/devel/setup.bash
+```
+
+同一用户的 `~/.bashrc` 中只能启用其中一组。
+
+### 5. 首次无 GNSS 启动
+
+先只启动 bridge，排除 u-blox 与串口因素：
+
+```bash
+roslaunch v2x_obu_bridge obu_bridge.launch
+```
+
+另一个终端检查：
+
+```bash
+rostopic echo -n 1 /v2x/identity_status
+rosnode info /obu_udp_bridge
+ss -lunp | grep ':7202'
+```
+
+期望身份状态以 `READY` 开头，UDP socket 监听 `0.0.0.0:7202`。
+
 ## OBU 配置
 
-OBU 透明传输参考值：
+### bridge 参数
+
+默认参数位于 `config/default.yaml`。生产环境建议复制一份设备配置，不直接修改
+默认文件：
+
+```bash
+cp ~/v2x_ws/src/v2x_obu_bridge/config/default.yaml \
+   ~/v2x_ws/src/v2x_obu_bridge/config/vehicle_a.yaml
+```
+
+主要参数：
+
+| 参数 | 默认值 | 说明 |
+|---|---:|---|
+| `device_id` | 空 | 空值自动生成 `<hostname>-<UID前8位>` |
+| `device_uid` | 空 | 空值由 machine-id 和 MAC 派生；也可填写 32 位十六进制 |
+| `obu_ip` | `192.168.0.101` | bridge 发送 UDP 的目标 IP |
+| `obu_tx_port` | `7201` | OBU 接收上位机数据的端口 |
+| `local_bind_ip` | `0.0.0.0` | 本机监听地址 |
+| `local_rx_port` | `7202` | 本机接收 OBU 数据的端口 |
+| `udp_broadcast` | `false` | 目标为广播地址时设为 `true` |
+| `max_datagram_bytes` | `1200` | 单个 UDP 数据报上限，超过后自动分片 |
+| `max_message_bytes` | `1048576` | 完整消息上限 |
+| `reassembly_timeout_sec` | `2.0` | 分片重组超时 |
+| `duplicate_window_sec` | `30.0` | 重复消息保留时间 |
+| `duplicate_cache_size` | `4096` | 去重缓存条目上限 |
+| `reject_identity_conflicts` | `true` | 检测到设备身份冲突时拒绝数据 |
+
+加载自定义配置：
+
+```bash
+roslaunch v2x_obu_bridge obu_bridge.launch \
+  config:=$HOME/v2x_ws/src/v2x_obu_bridge/config/vehicle_a.yaml
+```
+
+也可以不创建文件，直接覆盖单个私有参数：
+
+```bash
+rosrun v2x_obu_bridge obu_udp_bridge.py \
+  _obu_ip:=192.168.0.101 \
+  _obu_tx_port:=7201 \
+  _local_rx_port:=7202
+```
+
+### OBU 透明传输
+
+OBU 侧参考值：
 
 ```text
 pc5_data_proxy_enable=1
@@ -86,6 +324,59 @@ tx_port=7202
 
 OBU 接收上位机数据的端口为 `7201`。两端设备都启动本 bridge 后，发送与接收
 话题即可双向交互。
+
+上位机网卡需与 OBU 位于同一子网，例如：
+
+```bash
+sudo ip address add 192.168.0.10/24 dev eth0
+sudo ip link set eth0 up
+ping -c 3 192.168.0.101
+```
+
+持久 IP 应使用设备上的 NetworkManager、netplan 或 ifupdown 配置；上面的
+`ip address add` 只用于临时调试。
+
+如果启用了 UFW，放行接收端口：
+
+```bash
+sudo ufw allow 7202/udp
+sudo ufw status
+```
+
+检查线上的 UDP：
+
+```bash
+sudo tcpdump -ni eth0 'udp port 7201 or udp port 7202'
+ss -lunp | grep ':7202'
+```
+
+### 无 OBU 的双机直连测试
+
+局域网中 Host A 为 `192.168.10.11`，Host B 为 `192.168.10.12` 时，两端都监听
+`7202`，发送目标设置为对端的 `7202`：
+
+Host A：
+
+```bash
+rosrun v2x_obu_bridge obu_udp_bridge.py \
+  _device_id:=vehicle_a \
+  _obu_ip:=192.168.10.12 \
+  _obu_tx_port:=7202 \
+  _local_rx_port:=7202
+```
+
+Host B：
+
+```bash
+rosrun v2x_obu_bridge obu_udp_bridge.py \
+  _device_id:=vehicle_b \
+  _obu_ip:=192.168.10.11 \
+  _obu_tx_port:=7202 \
+  _local_rx_port:=7202
+```
+
+注意：直连时 `obu_tx_port` 必须等于对端的 `local_rx_port`。使用真实 OBU 时则
+恢复 OBU 规定的 `7201 → 7202` 配置。
 
 ## 避免重复 ID 和重复消息
 
@@ -110,6 +401,58 @@ message_id  从随机 32 位初值递增
 需要显式分配 UID 时，可执行 `uuidgen`，移除连字符后写入 YAML。不要在多台设备
 上复制相同的 `device_uid`。
 
+批量复制系统镜像时，必须在设备配置阶段生成唯一 machine-id/MAC，或为每台设备
+显式分配 `device_uid`；否则镜像克隆可能导致稳定 UID 相同。
+
+## u-blox 实机准备
+
+HKUST `ublox_driver` 需要接收机输出至少以下 UBX 消息：
+
+- `UBX-NAV-PVT`：位置、速度、定位状态；
+- `UBX-RXM-RAWX`：原始伪距、载波、多普勒观测；
+- `UBX-RXM-SFRBX`：广播星历子帧。
+
+可使用 u-center 和 `ublox_driver/config/ucenter_config_f9p_gvins.txt` 配置
+ZED-F9P。连接 Linux 主机后确认串口：
+
+```bash
+ls -l /dev/ttyACM* /dev/ttyUSB* 2>/dev/null
+sudo usermod -aG dialout "$USER"
+```
+
+加入 `dialout` 后必须注销并重新登录。生产设备建议用 udev 规则创建稳定名称
+（例如 `/dev/ublox_f9p`），避免 USB 枚举顺序变化。
+
+编辑 `~/v2x_ws/src/ublox_driver/config/driver_config.yaml`：
+
+```yaml
+online: 1
+to_ros: 1
+input_serial_port: /dev/ttyACM0
+serial_baud_rate: 460800
+```
+
+串口名称和波特率必须与接收机实际设置一致。启动驱动后先验证源话题，再启动
+bridge 适配器：
+
+```bash
+roslaunch ublox_driver ublox_driver.launch
+
+rostopic hz /ublox_driver/receiver_pvt
+rostopic hz /ublox_driver/range_meas
+rostopic echo -n 1 /ublox_driver/receiver_pvt
+```
+
+没有卫星信号、接收机未启用相应 UBX 消息或串口权限不足时，部分话题不会发布。
+
+完成验证后可用一个 launch 启动驱动和整个 V2X 链路：
+
+```bash
+roslaunch v2x_obu_bridge ublox_v2x_system.launch \
+  ublox_config:=$HOME/v2x_ws/src/ublox_driver/config/driver_config.yaml \
+  bridge_config:=$HOME/v2x_ws/src/v2x_obu_bridge/config/vehicle_a.yaml
+```
+
 ## u-blox PVT 位置样例
 
 依赖：
@@ -131,7 +474,10 @@ message_id  从随机 32 位初值递增
 启动：
 
 ```bash
+# 终端 1：u-blox 驱动
 roslaunch ublox_driver ublox_driver.launch
+
+# 终端 2：bridge、PVT、原始观测、辅助 GNSS 适配器和接收示例
 roslaunch v2x_obu_bridge receiver_pvt_example.launch
 ```
 
@@ -155,6 +501,10 @@ rostopic echo /v2x/rx/gnss_raw
 
 消息结构参考 `gnss_comm/GnssTimeMsg`、`GnssObsMsg` 和 `GnssMeasMsg`，但 bridge
 本身不强制依赖 `gnss_comm`。只有启动 u-blox 适配器时才需要该包。
+
+接收端如只需要 bridge 自有的 `V2XGnssRaw`，不必安装 `gnss_comm`；需要恢复
+星历等原始 ROS 类型时，两端必须安装相同版本的 `gnss_comm`，确保 ROS type 和
+MD5 一致。
 
 ### 星历与其他 GNSS 原始消息
 
@@ -204,6 +554,34 @@ rosrun v2x_obu_bridge example_cluster_publisher.py \
 rosrun v2x_obu_bridge example_cluster_subscriber.py
 ```
 
+### 双设备验收
+
+先在 A、B 两端启动 bridge。A 端发送模拟位置：
+
+```bash
+rosrun v2x_obu_bridge example_cluster_publisher.py \
+  _latitude_deg:=31.2304 \
+  _longitude_deg:=121.4737 \
+  _altitude_m:=4.0 \
+  _speed_mps:=5.0
+```
+
+B 端应收到 A 的身份和位置：
+
+```bash
+rostopic echo -n 1 /v2x/rx/position
+rostopic echo -n 1 /v2x/latency
+rostopic echo /v2x/identity_status
+```
+
+交换 A/B 角色再测试一次，确认双向链路。验收至少记录：
+
+- `sender_id`、`device_uid` 和 `session_id`；
+- LLA、ENU 速度和四元数；
+- `send_time`、`receive_time` 和 `latency_ms`；
+- `/v2x/rx/position` 与 `/v2x/rx/gnss_raw` 的频率；
+- `tcpdump` 中的丢包、重复包或异常分片。
+
 ## 时间戳与演示计算
 
 bridge 在发送前写入 `send_time`，接收后写入 `receive_time`，并发布：
@@ -222,6 +600,23 @@ demo_latency=(receive-send)=2.431 ms
 一程时延要求两台上位机使用 PTP、chrony 或 GNSS PPS 同步系统时钟。未同步时，
 该值包含两台设备的时钟偏差；发送时间和接收时间本身仍可用于离线校正。
 
+部署前检查时间状态：
+
+```bash
+timedatectl status
+chronyc tracking       # 使用 chrony 时
+chronyc sources -v
+rosparam get /use_sim_time
+```
+
+建议：
+
+- 普通以太网测试使用同一个 NTP/chrony 服务器；
+- 亚毫秒测量使用硬件时间戳 PTP；
+- 无网络场景使用 GNSS PPS 驯服两端系统时钟；
+- 实机运行时保持 `/use_sim_time=false`；
+- 系统时间跳变期间不要把单次 `latency_ms` 当作真实网络时延。
+
 检查：
 
 ```bash
@@ -230,6 +625,84 @@ rostopic hz /v2x/rx/position
 rostopic hz /v2x/rx/gnss_raw
 rostopic echo /v2x/identity_status
 ```
+
+## 开机自启动
+
+以下 systemd 示例以 Noetic、用户 `robot` 和
+`/home/robot/v2x_ws` 为例。Melodic 设备只需把两处 `noetic` 改为 `melodic`。
+
+创建 `/etc/systemd/system/v2x-obu-bridge.service`：
+
+```ini
+[Unit]
+Description=ROS1 V2X OBU bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=robot
+SupplementaryGroups=dialout
+Environment=ROS_HOME=/home/robot/.ros
+ExecStart=/bin/bash -lc 'source /opt/ros/noetic/setup.bash && source /home/robot/v2x_ws/devel/setup.bash && exec roslaunch v2x_obu_bridge ublox_v2x_system.launch'
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+如果 `ublox_driver` 由另一个服务管理，把 `receiver_pvt_example.launch` 换成
+`obu_bridge.launch`。启用并查看日志：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now v2x-obu-bridge.service
+systemctl status v2x-obu-bridge.service
+journalctl -u v2x-obu-bridge.service -f
+```
+
+不要在 root 与普通用户下混用多个 bridge 实例，否则会争用 UDP `7202`。
+
+## 故障排查
+
+| 现象 | 重点检查 |
+|---|---|
+| `Address already in use` | `ss -lunp | grep 7202`，停止重复 bridge 或修改 `local_rx_port` |
+| 能发送但无接收 | OBU 的 `tx_ip_addr/tx_port`、UFW、网卡子网、`tcpdump` |
+| `IDENTITY_CONFLICT` | 两台设备是否复制了同一 `device_uid` 或 machine-id |
+| `/receiver_pvt` 不发布 | 串口权限、波特率、`online/to_ros`、NAV-PVT 是否启用、天线信号 |
+| `/range_meas` 不发布 | 接收机是否启用 RXM-RAWX，驱动是否收到原始观测 |
+| 适配器提示缺少 `gnss_comm` | 运行依赖脚本、重新 `catkin_make` 并 source 工作空间 |
+| 星历不在 `/v2x/remote/*` 发布 | 接收端消息类型未安装，或两端 ROS MD5 不一致 |
+| `latency_ms` 为负或很大 | 两端系统时钟未同步或发生时间跳变 |
+| 分片频繁丢失 | 检查链路 MTU、丢包率；适当减小 `max_datagram_bytes` |
+| Melodic 脚本语法错误 | 确认通过 `rosrun/roslaunch` 启动且使用 Python 2.7 catkin 环境 |
+| Noetic 找不到 `python` | 不要直接执行源文件；重新 `catkin_make` 后使用 `rosrun/roslaunch` |
+
+快速收集诊断信息：
+
+```bash
+echo "ROS_DISTRO=$ROS_DISTRO"
+rosversion -d
+rospack find v2x_obu_bridge
+rosnode list
+rostopic list | grep -E 'v2x|ublox'
+rostopic hz /v2x/rx/position
+ss -lunp
+ip route
+```
+
+## 安全说明
+
+V2XC v5 提供 CRC、身份冲突检查和重复包抑制，但不提供加密、身份认证或防重放
+密钥。生产环境应：
+
+- 将 OBU 和上位机放在隔离 VLAN/专用网口；
+- 只开放需要的 UDP 端口，不把 `7201/7202` 暴露到公网；
+- 使用系统防火墙限制来源网段；
+- 对远程运维使用 VPN/SSH，不通过 bridge 传输控制凭据；
+- 固定并归档 ROS、Ubuntu、依赖 revision 和最终部署镜像。
 
 ## 协议
 
@@ -248,14 +721,27 @@ fragment_index/count/total_length/CRC32
 
 ## 测试
 
-纯 Python 协议测试无需 ROS：
+Noetic / Python 3：
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
+Melodic / Python 2.7：
+
+```bash
+python2 -m unittest discover -s tests -v
+```
+
 测试覆盖 UDP 分片、乱序重组、CRC、重复消息窗口、身份冲突和自环抑制。
-GitHub Actions 还会在 ROS Noetic 容器中执行真实 `catkin_make`。
+GitHub Actions 使用 ROS 官方最终镜像分别执行：
+
+- Noetic/Focal：完整 `gnss_comm + ublox_driver + bridge` 的 `catkin_make`，
+  Python 3 协议与语法测试；
+- Melodic/Bionic：完整 `gnss_comm + ublox_driver + bridge` 的 `catkin_make`，
+  Python 2.7 协议与语法测试。
+
+每次发版前建议再在实际 OBU、GNSS 串口和目标 CPU 架构上完成“双设备验收”。
 
 ## 参考
 
