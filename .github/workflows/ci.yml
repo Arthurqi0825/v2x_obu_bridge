@@ -45,6 +45,8 @@ jobs:
                 libboost-all-dev \
                 libeigen3-dev \
                 libgoogle-glog-dev \
+                libgtest-dev \
+                libssl-dev \
                 "ros-${ROS_DISTRO}-geometry-msgs" \
                 "ros-${ROS_DISTRO}-nav-msgs" \
                 "ros-${ROS_DISTRO}-roscpp" \
@@ -60,6 +62,9 @@ jobs:
               source "/opt/ros/${ROS_DISTRO}/setup.bash"
               cd /tmp/catkin_ws
               catkin_make
+              catkin_make run_tests_v2x_obu_bridge
+              catkin_test_results --verbose \
+                build/test_results/v2x_obu_bridge
               "${TEST_PYTHON}" -m unittest discover \
                 -s src/v2x_obu_bridge/tests -v
               "${TEST_PYTHON}" -m py_compile \

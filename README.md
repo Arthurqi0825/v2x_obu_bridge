@@ -2,11 +2,12 @@
 
 [![ROS1 Melodic / Noetic CI](https://github.com/Arthurqi0825/v2x_obu_bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Arthurqi0825/v2x_obu_bridge/actions/workflows/ci.yml)
 
-面向 ROS1 的双向 UDP V2X bridge。它将车辆位置状态和 GNSS 原始观测通过
-OBU/RSU 透明传输链路发送到其他设备，并在接收端恢复成 ROS 消息。
+面向 ROS1 的双向 UDP V2X bridge，提供 C++11 和 Python 两种实现。它将车辆
+位置状态和 GNSS 原始观测通过 OBU/RSU 透明传输链路发送到其他设备，并在接收端
+恢复成 ROS 消息。
 
-支持 ROS Melodic/Noetic、Python 2.7/3，无第三方 Python 依赖。默认配置适配
-CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
+支持 ROS Melodic/Noetic、C++11、Python 2.7/3，无第三方 Python 依赖。默认使用
+C++ 节点，默认配置适配 CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 
 > ROS Melodic 与 Noetic 均已停止官方维护，其中 Noetic 于 2025-05-31 EOL。
 > ROS 官方说明 EOL 后二进制包仍会保留，但不再提供新功能、安全更新或修复。
@@ -18,8 +19,8 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 
 | ROS | 推荐系统 | Python | bridge CI | 适用场景 |
 |---|---|---:|---|---|
-| Melodic | Ubuntu 18.04 Bionic | 2.7 | `catkin_make` + Python 2 协议测试 | 既有 ROS1 设备 |
-| Noetic | Ubuntu 20.04 Focal | 3.x | `catkin_make` + Python 3 协议测试 | 推荐的新部署基线 |
+| Melodic | Ubuntu 18.04 Bionic | 2.7 | C++11 + Python 2 + `catkin_make` | 既有 ROS1 设备 |
+| Noetic | Ubuntu 20.04 Focal | 3.x | C++11 + Python 3 + `catkin_make` | 推荐的新部署基线 |
 
 - 两种 ROS 环境使用同一套消息定义和 V2XC v5 线协议，可进行
   `Melodic ↔ Noetic` 跨设备通信。
@@ -40,7 +41,7 @@ GNSS receiver
       ├─ /ublox_driver/range_meas ─── gnss_comm_adapter ─────┤
       └─ ephem/glo_ephem/iono/PPS ─── serialized adapter ────┤
                                                             ▼
-                                              /v2x/tx/* → UDP bridge
+                                         /v2x/tx/* → C++/Python UDP bridge
                                                             │
 Host A (Melodic/Noetic) ── UDP 7201 ── OBU/RSU/PC5 ── UDP 7202 ── Host B
                                                             │
@@ -60,6 +61,7 @@ bridge 只负责 ROS 消息与 UDP 线协议之间的转换。OBU 可以是透�
 - 支持 UDP 分片、乱序重组、CRC32、TTL 和最大报文限制。
 - 每条消息携带发送时间，接收端补充接收时间并发布延迟结果。
 - 稳定设备 UID、启动 session 和消息去重窗口避免 ID 与重复报文问题。
+- C++ 与 Python 实现共享 V2XC v5 协议，可混合部署和逐步迁移。
 - 不修改配置即可启动；也可用 YAML 或 launch 参数覆盖网络和话题。
 - 提供 `ublox_driver` 的 `receiver_pvt` 与 `range_meas` 适配器。
 
@@ -85,6 +87,38 @@ bridge 只负责 ROS 消息与 UDP 线协议之间的转换。OBU 可以是透�
 - PVT 质量：GNSS week/TOW、fix、差分/RTK 状态、卫星数、MSL 高度、PDOP 和速度精度
 
 默认示例使用 ENU：`x=east, y=north, z=up`。
+
+## C++ 与 Python 实现
+
+| 实现 | 可执行文件 | 推荐用途 |
+|---|---|---|
+| C++11（默认） | `obu_udp_bridge_cpp` | 实机、长期运行、低资源平台 |
+| Python 2/3 | `obu_udp_bridge.py` | 调试、协议阅读、快速修改 |
+
+两个节点读取相同 YAML、使用相同话题和 V2XC v5 字节格式，支持：
+
+- C++ 发送、Python 接收；
+- Python 发送、C++ 接收；
+- Melodic C++ 与 Noetic C++/Python 混合通信。
+
+默认启动 C++：
+
+```bash
+roslaunch v2x_obu_bridge obu_bridge.launch
+```
+
+显式选择实现：
+
+```bash
+roslaunch v2x_obu_bridge obu_bridge.launch implementation:=cpp
+roslaunch v2x_obu_bridge obu_bridge.launch implementation:=python
+
+# 等价的固定 launch
+roslaunch v2x_obu_bridge obu_bridge_cpp.launch
+roslaunch v2x_obu_bridge obu_bridge_python.launch
+```
+
+同一设备不要同时启动两种实现监听同一个 `local_rx_port`。
 
 ## 五分钟快速启动
 
@@ -156,6 +190,7 @@ source /opt/ros/noetic/setup.bash
 sudo apt-get update
 sudo apt-get install -y \
   build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
+  libssl-dev \
   python3-rosdep python3-vcstool \
   ros-noetic-catkin ros-noetic-geometry-msgs ros-noetic-nav-msgs \
   ros-noetic-roscpp ros-noetic-rospy ros-noetic-roslib \
@@ -177,6 +212,7 @@ source /opt/ros/melodic/setup.bash
 sudo apt-get update
 sudo apt-get install -y \
   build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
+  libssl-dev \
   python-rosdep python-vcstool \
   ros-melodic-catkin ros-melodic-geometry-msgs ros-melodic-nav-msgs \
   ros-melodic-roscpp ros-melodic-rospy ros-melodic-roslib \
@@ -263,6 +299,7 @@ ss -lunp | grep ':7202'
 ```
 
 期望身份状态以 `READY` 开头，UDP socket 监听 `0.0.0.0:7202`。
+C++ 默认节点还会报告 `implementation=cpp`。
 
 ## OBU 配置
 
@@ -304,7 +341,7 @@ roslaunch v2x_obu_bridge obu_bridge.launch \
 也可以不创建文件，直接覆盖单个私有参数：
 
 ```bash
-rosrun v2x_obu_bridge obu_udp_bridge.py \
+rosrun v2x_obu_bridge obu_udp_bridge_cpp \
   _obu_ip:=192.168.0.101 \
   _obu_tx_port:=7201 \
   _local_rx_port:=7202
@@ -358,7 +395,7 @@ ss -lunp | grep ':7202'
 Host A：
 
 ```bash
-rosrun v2x_obu_bridge obu_udp_bridge.py \
+rosrun v2x_obu_bridge obu_udp_bridge_cpp \
   _device_id:=vehicle_a \
   _obu_ip:=192.168.10.12 \
   _obu_tx_port:=7202 \
@@ -368,7 +405,7 @@ rosrun v2x_obu_bridge obu_udp_bridge.py \
 Host B：
 
 ```bash
-rosrun v2x_obu_bridge obu_udp_bridge.py \
+rosrun v2x_obu_bridge obu_udp_bridge_cpp \
   _device_id:=vehicle_b \
   _obu_ip:=192.168.10.11 \
   _obu_tx_port:=7202 \
@@ -679,6 +716,7 @@ journalctl -u v2x-obu-bridge.service -f
 | 分片频繁丢失 | 检查链路 MTU、丢包率；适当减小 `max_datagram_bytes` |
 | Melodic 脚本语法错误 | 确认通过 `rosrun/roslaunch` 启动且使用 Python 2.7 catkin 环境 |
 | Noetic 找不到 `python` | 不要直接执行源文件；重新 `catkin_make` 后使用 `rosrun/roslaunch` |
+| C++ 节点找不到 `libcrypto` | 安装 `libssl-dev` 后重新 `catkin_make`，并确认工作空间已 source |
 
 快速收集诊断信息：
 
@@ -719,6 +757,11 @@ fragment_index/count/total_length/CRC32
 默认 UDP 数据报不超过 1200 bytes；较大的 ROS 序列化消息自动分片。v5 与早期
 本地原型的 v4 不兼容，两端必须运行相同版本。
 
+C++ 协议实现位于 `include/v2x_obu_bridge/wire_protocol.hpp` 和
+`src/wire_protocol.cpp`，可作为 catkin 库 `v2x_wire_protocol` 被其他 C++ 节点
+链接。`src/obu_udp_bridge_node.cpp` 实现 ROS pub/sub、UDP socket、身份冲突、
+分片重组、去重、时间戳和延迟发布。
+
 ## 测试
 
 Noetic / Python 3：
@@ -733,13 +776,23 @@ Melodic / Python 2.7：
 python2 -m unittest discover -s tests -v
 ```
 
-测试覆盖 UDP 分片、乱序重组、CRC、重复消息窗口、身份冲突和自环抑制。
+本地 C++/catkin 测试：
+
+```bash
+catkin_make
+catkin_make run_tests_v2x_obu_bridge
+catkin_test_results --verbose build/test_results/v2x_obu_bridge
+```
+
+C++ gtest 使用 Python `struct.pack("!4sBBBBIIQQIHHIIHHHH", ...)` 生成的固定
+参考向量，验证完整字节序、CRC32、分片和损坏检测。Python 测试覆盖 UDP 分片、
+乱序重组、CRC、重复消息窗口、身份冲突和自环抑制。
 GitHub Actions 使用 ROS 官方最终镜像分别执行：
 
 - Noetic/Focal：完整 `gnss_comm + ublox_driver + bridge` 的 `catkin_make`，
-  Python 3 协议与语法测试；
+  C++ gtest、Python 3 协议与语法测试；
 - Melodic/Bionic：完整 `gnss_comm + ublox_driver + bridge` 的 `catkin_make`，
-  Python 2.7 协议与语法测试。
+  C++ gtest、Python 2.7 协议与语法测试。
 
 每次发版前建议再在实际 OBU、GNSS 串口和目标 CPU 架构上完成“双设备验收”。
 
