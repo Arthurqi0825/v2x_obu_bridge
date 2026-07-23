@@ -24,6 +24,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
+            build-essential \
             ros-noetic-geometry-msgs \
             ros-noetic-sensor-msgs
       - name: Build catkin package
