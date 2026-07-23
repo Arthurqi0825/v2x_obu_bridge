@@ -83,6 +83,7 @@ catkin_install_python(PROGRAMS
   scripts/example_v2x_subscriber.py
   scripts/example_cluster_publisher.py
   scripts/example_cluster_subscriber.py
+  sample/scripts/manual_receiver_pvt_publisher.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
@@ -98,7 +99,7 @@ install(DIRECTORY include/${PROJECT_NAME}/
   DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION}
 )
 
-install(DIRECTORY config launch
+install(DIRECTORY config launch sample
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
 

@@ -497,6 +497,61 @@ roslaunch v2x_obu_bridge ublox_v2x_system.launch \
 - [HKUST-Aerial-Robotics/gnss_comm](https://github.com/HKUST-Aerial-Robotics/gnss_comm)
 - [HKUST-Aerial-Robotics/ublox_driver](https://github.com/HKUST-Aerial-Robotics/ublox_driver)
 
+### 无接收机手动发布真实 PVT 消息
+
+[`sample/`](sample/) 提供完整的 OBU 实机验证样例。它不是发布一个字段相似的自定义
+消息，而是直接创建 `gnss_comm/GnssPVTSolnMsg`；这正是 `ublox_driver` 发布
+`/ublox_driver/receiver_pvt` 时使用的真实 ROS 类型。
+
+先编辑：
+
+```text
+sample/config/manual_receiver_pvt.yaml
+```
+
+然后一条命令启动手动 PVT 发布器、PVT→`V2XPosition` 适配器和 C++ OBU bridge：
+
+```bash
+roslaunch v2x_obu_bridge receiver_pvt_obu_sample.launch
+```
+
+数据路径：
+
+```text
+manual GnssPVTSolnMsg
+  → /ublox_driver/receiver_pvt
+  → receiver_pvt_adapter
+  → /v2x/tx/position
+  → OBU 192.168.0.101:7201
+```
+
+运行期间也可以立即修改下一帧：
+
+```bash
+rosparam set /manual_receiver_pvt/message/latitude 31.2305
+rosparam set /manual_receiver_pvt/message/vel_e 8.0
+rosparam set /manual_receiver_pvt/message/carr_soln 1
+```
+
+对端启动普通 bridge 并检查：
+
+```bash
+roslaunch v2x_obu_bridge obu_bridge.launch
+rostopic echo /v2x/rx/position
+rostopic echo /v2x/latency
+```
+
+同一个 launch 可切换到物理 u-blox，转换和 OBU 发送链路不变：
+
+```bash
+roslaunch v2x_obu_bridge receiver_pvt_obu_sample.launch \
+  manual_pvt:=false \
+  ublox_config:=$(rospack find ublox_driver)/config/driver_config.yaml
+```
+
+参数字段、OBU 配置、发送/接收验收和故障定位见
+[`sample/README.md`](sample/README.md)。
+
 `receiver_pvt_adapter.py` 订阅
 `/ublox_driver/receiver_pvt` (`gnss_comm/GnssPVTSolnMsg`)：
 
@@ -536,12 +591,14 @@ rosrun v2x_obu_bridge gnss_comm_adapter.py
 rostopic echo /v2x/rx/gnss_raw
 ```
 
-消息结构参考 `gnss_comm/GnssTimeMsg`、`GnssObsMsg` 和 `GnssMeasMsg`，但 bridge
-本身不强制依赖 `gnss_comm`。只有启动 u-blox 适配器时才需要该包。
+消息结构参考 `gnss_comm/GnssTimeMsg`、`GnssObsMsg` 和 `GnssMeasMsg`。核心
+bridge 进程不会导入 `gnss_comm`；只有启动 u-blox 适配器或 sample 时才会加载
+这些消息定义。
 
-接收端如只需要 bridge 自有的 `V2XGnssRaw`，不必安装 `gnss_comm`；需要恢复
-星历等原始 ROS 类型时，两端必须安装相同版本的 `gnss_comm`，确保 ROS type 和
-MD5 一致。
+接收端如只运行核心 bridge 并使用自有的 `V2XGnssRaw/V2XPosition`，运行时不会
+导入 `gnss_comm`。本仓库的完整安装和 sample 声明了 `gnss_comm/ublox_driver`
+运行依赖，可用 `fetch_gnss_dependencies.sh` 一次获取。需要恢复星历等原始 ROS
+类型时，两端必须安装相同版本的 `gnss_comm`，确保 ROS type 和 MD5 一致。
 
 ### 星历与其他 GNSS 原始消息
 

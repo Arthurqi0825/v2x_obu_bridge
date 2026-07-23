@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="2">
   <name>v2x_obu_bridge</name>
-  <version>1.2.0</version>
+  <version>1.3.0</version>
   <description>Zero-configuration C++/Python ROS1 UDP bridge for GNSS and vehicle-state exchange over V2X OBU/RSU links.</description>
 
   <maintainer email="96727833+Arthurqi0825@users.noreply.github.com">ZHANGZIQI</maintainer>
@@ -23,6 +23,7 @@
   <build_export_depend>std_msgs</build_export_depend>
 
   <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>gnss_comm</exec_depend>
   <exec_depend>message_runtime</exec_depend>
   <exec_depend>openssl</exec_depend>
   <exec_depend>roslib</exec_depend>
@@ -30,6 +31,7 @@
   <exec_depend>rospy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>ublox_driver</exec_depend>
 
   <test_depend>gtest</test_depend>
 

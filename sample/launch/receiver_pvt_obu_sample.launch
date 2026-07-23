@@ -1,0 +1,60 @@
+<launch>
+  <!--
+    manual_pvt=true:
+      sample publisher -> gnss_comm/GnssPVTSolnMsg -> adapter -> bridge -> OBU
+    manual_pvt=false:
+      physical u-blox -> ublox_driver -> same message/adapter/bridge path
+  -->
+  <arg name="manual_pvt" default="true"/>
+  <arg name="start_bridge" default="true"/>
+  <arg name="start_receive_demo" default="false"/>
+  <arg name="bridge_implementation" default="cpp"/>
+
+  <arg name="bridge_config"
+       default="$(find v2x_obu_bridge)/config/default.yaml"/>
+  <arg name="manual_pvt_config"
+       default="$(find v2x_obu_bridge)/sample/config/manual_receiver_pvt.yaml"/>
+  <arg name="ublox_config"
+       default="$(find ublox_driver)/config/driver_config.yaml"/>
+
+  <arg name="pvt_topic" default="/ublox_driver/receiver_pvt"/>
+  <arg name="position_topic" default="/v2x/tx/position"/>
+
+  <group if="$(arg manual_pvt)">
+    <rosparam command="load"
+              file="$(arg manual_pvt_config)"
+              ns="manual_receiver_pvt"/>
+    <node pkg="v2x_obu_bridge"
+          type="manual_receiver_pvt_publisher.py"
+          name="manual_receiver_pvt"
+          output="screen">
+      <param name="output_topic" value="$(arg pvt_topic)"/>
+    </node>
+  </group>
+
+  <group unless="$(arg manual_pvt)">
+    <include file="$(find ublox_driver)/launch/ublox_driver.launch">
+      <arg name="config_path" value="$(arg ublox_config)"/>
+    </include>
+  </group>
+
+  <node pkg="v2x_obu_bridge"
+        type="receiver_pvt_adapter.py"
+        name="receiver_pvt_to_v2x"
+        output="screen">
+    <param name="input_topic" value="$(arg pvt_topic)"/>
+    <param name="output_topic" value="$(arg position_topic)"/>
+  </node>
+
+  <include if="$(arg start_bridge)"
+           file="$(find v2x_obu_bridge)/launch/obu_bridge.launch">
+    <arg name="config" value="$(arg bridge_config)"/>
+    <arg name="implementation" value="$(arg bridge_implementation)"/>
+  </include>
+
+  <node if="$(arg start_receive_demo)"
+        pkg="v2x_obu_bridge"
+        type="example_cluster_subscriber.py"
+        name="v2x_receive_demo"
+        output="screen"/>
+</launch>

@@ -1,0 +1,37 @@
+# This is the exact gnss_comm/GnssPVTSolnMsg emitted by ublox_driver as
+# /ublox_driver/receiver_pvt. Edit these values and restart the launch file, or
+# change them live with:
+#   rosparam set /manual_receiver_pvt/message/latitude 31.2305
+
+output_topic: "/ublox_driver/receiver_pvt"
+publish_rate_hz: 2.0
+
+# Keep the configured week and advance TOW using ROS time while publishing.
+advance_tow_with_ros_time: true
+
+message:
+  time:
+    week: 2420
+    tow: 345600.0
+
+  # UBX-NAV-PVT solution state.
+  fix_type: 3          # 0 none, 1 DR, 2 2D, 3 3D, 4 GNSS+DR, 5 time only
+  valid_fix: true
+  diff_soln: true
+  carr_soln: 2         # 0 none, 1 RTK float, 2 RTK fixed
+  num_sv: 18
+
+  # WGS84 position. altitude is ellipsoid height; height_msl is mean sea level.
+  latitude: 31.23040000
+  longitude: 121.47370000
+  altitude: 10.0
+  height_msl: 4.0
+  h_acc: 0.02
+  v_acc: 0.04
+  p_dop: 0.9
+
+  # Native ublox_driver velocity convention: NED, metres per second.
+  vel_n: 0.0
+  vel_e: 5.0
+  vel_d: 0.0
+  vel_acc: 0.05
