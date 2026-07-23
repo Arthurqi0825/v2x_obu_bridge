@@ -1,0 +1,12 @@
+<launch>
+  <arg name="config" default="$(find v2x_obu_bridge)/config/default.yaml"/>
+  <arg name="node_name" default="obu_udp_bridge_python"/>
+
+  <rosparam command="load" file="$(arg config)" ns="$(arg node_name)"/>
+  <node pkg="v2x_obu_bridge"
+        type="obu_udp_bridge.py"
+        name="$(arg node_name)"
+        output="screen"
+        respawn="true"
+        respawn_delay="2.0"/>
+</launch>

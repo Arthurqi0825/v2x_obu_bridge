@@ -1,0 +1,32 @@
+# Works without per-device edits. The bridge derives device_id from hostname and
+# device_uid from machine-id + MAC address. Set these only when explicit names
+# are required.
+device_id: ""
+device_uid: ""
+
+# OBU transparent-transmission endpoint.
+obu_ip: "192.168.0.101"
+obu_tx_port: 7201
+local_bind_ip: "0.0.0.0"
+local_rx_port: 7202
+udp_broadcast: false
+
+tx_raw_topic: "/v2x/tx/raw"
+rx_raw_topic: "/v2x/rx/raw"
+tx_position_topic: "/v2x/tx/position"
+rx_position_topic: "/v2x/rx/position"
+tx_gnss_raw_topic: "/v2x/tx/gnss_raw"
+rx_gnss_raw_topic: "/v2x/rx/gnss_raw"
+latency_topic: "/v2x/latency"
+identity_status_topic: "/v2x/identity_status"
+
+reject_identity_conflicts: true
+identity_session_timeout_sec: 5.0
+duplicate_window_sec: 30.0
+duplicate_cache_size: 4096
+max_datagram_bytes: 1200
+max_message_bytes: 1048576
+max_fragments: 1024
+reassembly_timeout_sec: 2.0
+raw_default_ttl_ms: 1000
+socket_timeout: 0.5

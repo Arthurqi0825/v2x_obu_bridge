@@ -1,0 +1,11 @@
+<launch>
+  <arg name="config" default="$(find v2x_obu_bridge)/config/default.yaml"/>
+  <include file="$(find v2x_obu_bridge)/launch/obu_bridge.launch">
+    <arg name="config" value="$(arg config)"/>
+  </include>
+
+  <node pkg="v2x_obu_bridge"
+        type="example_cluster_subscriber.py"
+        name="v2x_cluster_rx_example"
+        output="screen"/>
+</launch>

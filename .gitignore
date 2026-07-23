@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.catkin_tools/
+build/
+devel/
+install/
+logs/
+.DS_Store

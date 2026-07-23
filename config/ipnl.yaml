@@ -1,0 +1,28 @@
+device_id: "ipnl"
+# Stable UUID assigned to IPNL. Do not reuse it on another device.
+device_uid: "9832537da1b54e6db4585bb685293d24"
+reject_identity_conflicts: true
+identity_session_timeout_sec: 5.0
+obu_ip: "192.168.0.101"
+obu_tx_port: 7201
+local_bind_ip: "0.0.0.0"
+local_rx_port: 7202
+
+tx_raw_topic: "/v2x/tx/raw"
+rx_raw_topic: "/v2x/rx/raw"
+tx_position_topic: "/v2x/tx/position"
+rx_position_topic: "/v2x/rx/position"
+latency_topic: "/v2x/latency"
+tx_gnss_raw_topic: "/v2x/tx/gnss_raw"
+rx_gnss_raw_topic: "/v2x/rx/gnss_raw"
+identity_status_topic: "/v2x/identity_status"
+
+max_datagram_bytes: 1200
+max_message_bytes: 1048576
+max_fragments: 1024
+reassembly_timeout_sec: 2.0
+raw_default_ttl_ms: 1000
+socket_timeout: 0.5
+udp_broadcast: false
+duplicate_window_sec: 30.0
+duplicate_cache_size: 4096
