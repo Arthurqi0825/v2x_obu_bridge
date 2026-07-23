@@ -45,6 +45,15 @@ class ReceiverPvtAdapter(object):
         message.header.stamp = now
         message.header.frame_id = "enu"
         message.child_frame_id = self.child_frame_id
+        message.gnss_week = pvt.time.week
+        message.gnss_tow_sec = pvt.time.tow
+        message.fix_type = pvt.fix_type
+        message.differential_solution = pvt.diff_soln
+        message.carrier_solution = pvt.carr_soln
+        message.satellites = pvt.num_sv
+        message.height_msl = pvt.height_msl
+        message.pdop = pvt.p_dop
+        message.velocity_accuracy_mps = pvt.vel_acc
 
         message.lla.header.stamp = now
         message.lla.header.frame_id = "wgs84"
@@ -56,7 +65,12 @@ class ReceiverPvtAdapter(object):
             if pvt.valid_fix
             else NavSatStatus.STATUS_NO_FIX
         )
-        message.lla.status.service = NavSatStatus.SERVICE_GPS
+        message.lla.status.service = (
+            NavSatStatus.SERVICE_GPS
+            | NavSatStatus.SERVICE_GLONASS
+            | NavSatStatus.SERVICE_COMPASS
+            | NavSatStatus.SERVICE_GALILEO
+        )
         message.lla.position_covariance = [
             pvt.h_acc * pvt.h_acc,
             0.0,

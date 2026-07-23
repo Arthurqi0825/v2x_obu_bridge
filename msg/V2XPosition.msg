@@ -7,6 +7,15 @@ uint64 session_id
 uint32 sequence
 time send_time
 time receive_time
+uint32 gnss_week
+float64 gnss_tow_sec
+uint8 fix_type
+bool differential_solution
+uint8 carrier_solution
+uint8 satellites
+float64 height_msl
+float32 pdop
+float32 velocity_accuracy_mps
 sensor_msgs/NavSatFix lla
 geometry_msgs/Vector3 velocity
 geometry_msgs/Quaternion orientation

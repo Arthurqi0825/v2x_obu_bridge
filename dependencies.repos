@@ -1,0 +1,9 @@
+repositories:
+  gnss_comm:
+    type: git
+    url: https://github.com/HKUST-Aerial-Robotics/gnss_comm.git
+    version: a2035fec1cc427bba184d25ff1fde8dcf23c9ce1
+  ublox_driver:
+    type: git
+    url: https://github.com/HKUST-Aerial-Robotics/ublox_driver.git
+    version: 7961ab78d93f63077445698c16186b7bfb37fd14

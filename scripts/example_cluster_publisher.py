@@ -30,6 +30,13 @@ class ExamplePositionPublisher(object):
         message.header.stamp = rospy.Time.now()
         message.header.frame_id = "enu"
         message.child_frame_id = "base_link"
+        message.fix_type = 3
+        message.differential_solution = True
+        message.carrier_solution = 2
+        message.satellites = 18
+        message.height_msl = self.altitude
+        message.pdop = 0.8
+        message.velocity_accuracy_mps = 0.05
         message.lla.header.stamp = message.header.stamp
         message.lla.header.frame_id = "wgs84"
         message.lla.status.status = NavSatStatus.STATUS_FIX

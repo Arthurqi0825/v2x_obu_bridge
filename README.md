@@ -37,6 +37,7 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 - LLA：`sensor_msgs/NavSatFix`
 - 速度：`geometry_msgs/Vector3`
 - 姿态：`geometry_msgs/Quaternion`，顺序为 `x, y, z, w`
+- PVT 质量：GNSS week/TOW、fix、差分/RTK 状态、卫星数、MSL 高度、PDOP 和速度精度
 
 默认示例使用 ENU：`x=east, y=north, z=up`。
 
@@ -45,6 +46,7 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 ```bash
 cd ~/catkin_ws/src
 git clone <本仓库 URL>
+./v2x_obu_bridge/scripts/fetch_gnss_dependencies.sh  # 使用 u-blox 时
 cd ..
 catkin_make
 source devel/setup.bash
@@ -58,6 +60,14 @@ OBU:        192.168.0.101:7201
 本机监听:   0.0.0.0:7202
 device_id: <主机名>-<device_uid 前 8 位>
 device_uid: SHA256(machine-id + MAC) 的前 128 位
+```
+
+`fetch_gnss_dependencies.sh` 会把经过本项目验证的 `gnss_comm` 和
+`ublox_driver` 固定版本克隆到同一 `src/` 目录。已有仓库不会被覆盖。使用
+`vcstool` 时也可执行：
+
+```bash
+vcs import . < v2x_obu_bridge/dependencies.repos
 ```
 
 如需覆盖参数，复制 `config/default.yaml`，或直接设置私有参数。
@@ -113,6 +123,7 @@ message_id  从随机 32 位初值递增
 - `latitude/longitude/altitude` → `NavSatFix`
 - NED `vel_n/vel_e/vel_d` → ENU `velocity`
 - 水平速度方向 → course-over-ground 四元数
+- `time/fix_type/diff_soln/carr_soln/num_sv/height_msl/p_dop/vel_acc` 原样保留
 
 注意：UBX-NAV-PVT 没有车体姿态，因此样例四元数表示地面航向，不是完整 IMU
 姿态。低于 `~min_course_speed_mps` 时使用单位四元数。
