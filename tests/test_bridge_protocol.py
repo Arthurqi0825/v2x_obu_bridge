@@ -1,8 +1,10 @@
 from __future__ import print_function
 
 import importlib.util
+import json
 import os
 import sys
+import threading
 import types
 import unittest
 from collections import OrderedDict
@@ -27,7 +29,38 @@ class FakeTime(object):
 
 class DummyMessage(object):
     def __init__(self, **kwargs):
+        self.header = types.SimpleNamespace(stamp=None, frame_id="")
         self.__dict__.update(kwargs)
+
+
+class FakeWirePosition(object):
+    def __init__(self):
+        self.sender_id = ""
+        self.device_uid = ""
+        self.session_id = 0
+        self.sequence = 0
+        self.send_time = FakeTime()
+        self.receive_time = FakeTime()
+
+    def serialize(self, buffer_object):
+        buffer_object.write(
+            json.dumps(
+                {
+                    "sender_id": self.sender_id,
+                    "device_uid": self.device_uid,
+                    "session_id": self.session_id,
+                    "sequence": self.sequence,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+        )
+
+    def deserialize(self, payload):
+        values = json.loads(payload.decode("utf-8"))
+        self.sender_id = values["sender_id"]
+        self.device_uid = values["device_uid"]
+        self.session_id = values["session_id"]
+        self.sequence = values["sequence"]
 
 
 class DummyPublisher(object):
@@ -173,6 +206,41 @@ class BridgeProtocolTest(unittest.TestCase):
                 receiver.device_id, receiver.device_uid, receiver.session_id
             )
         )
+
+    def test_position_round_trip_adds_receive_timestamp_and_latency(self):
+        sender = make_sender()
+        sender.device_id = "sender"
+        sender.device_uid = "a" * 32
+        sender.session_id = 77
+        sender.sequence = 123
+        sender.message_id = 456
+        sender.counter_lock = threading.Lock()
+
+        position = FakeWirePosition()
+        sender._send_position(position)
+        self.assertGreater(len(sender.tx_socket.datagrams), 0)
+
+        receiver = make_receiver()
+        receiver.message_classes = {BRIDGE.TYPE_POSITION: FakeWirePosition}
+        receiver.publishers = {BRIDGE.TYPE_POSITION: DummyPublisher()}
+        receiver.latency_pub = DummyPublisher()
+        final_packet = None
+        completed = None
+        for datagram, _address in sender.tx_socket.datagrams:
+            final_packet = receiver._parse_fragment(datagram)
+            completed = receiver._accept_fragment(final_packet)
+        self.assertIsNotNone(completed)
+
+        receive_ns = final_packet["send_ns"] + 5000000
+        receiver._dispatch(
+            final_packet, completed, ("127.0.0.1", 7201), receive_ns
+        )
+        received = receiver.publishers[BRIDGE.TYPE_POSITION].messages[0]
+        self.assertEqual(final_packet["send_ns"], received.send_time.to_nsec())
+        self.assertEqual(receive_ns, received.receive_time.to_nsec())
+        latency = receiver.latency_pub.messages[0]
+        self.assertEqual(5000000, latency.latency_ns)
+        self.assertAlmostEqual(5.0, latency.latency_ms)
 
 
 if __name__ == "__main__":
