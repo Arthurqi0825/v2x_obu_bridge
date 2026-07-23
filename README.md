@@ -11,6 +11,7 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 - 双向发送/接收 LLA、ENU 速度和姿态四元数。
 - 双向发送/接收 GNSS 原始观测：GNSS week/TOW、卫星号、频率、CN0、伪距、
   载波相位、多普勒和跟踪状态。
+- 透明转发 GNSS 星历、GLONASS 星历、电离层参数、PPS 时间等可选 ROS 类型。
 - 支持 UDP 分片、乱序重组、CRC32、TTL 和最大报文限制。
 - 每条消息携带发送时间，接收端补充接收时间并发布延迟结果。
 - 稳定设备 UID、启动 session 和消息去重窗口避免 ID 与重复报文问题。
@@ -25,6 +26,8 @@ CB-LS20 类 OBU 的 UDP `7201/7202` 透明传输方式。
 | 接收 | `/v2x/rx/position` | `v2x_obu_bridge/V2XPosition` |
 | 发送 | `/v2x/tx/gnss_raw` | `v2x_obu_bridge/V2XGnssRaw` |
 | 接收 | `/v2x/rx/gnss_raw` | `v2x_obu_bridge/V2XGnssRaw` |
+| 发送 | `/v2x/tx/serialized_ros` | `v2x_obu_bridge/V2XSerializedRos` |
+| 接收 | `/v2x/rx/serialized_ros` | `v2x_obu_bridge/V2XSerializedRos` |
 | 发送/接收调试 | `/v2x/{tx,rx}/raw` | `v2x_obu_bridge/V2XFrame` |
 | 时延 | `/v2x/latency` | `v2x_obu_bridge/V2XLatency` |
 | 身份状态 | `/v2x/identity_status` | `std_msgs/String` |
@@ -142,6 +145,35 @@ rostopic echo /v2x/rx/gnss_raw
 消息结构参考 `gnss_comm/GnssTimeMsg`、`GnssObsMsg` 和 `GnssMeasMsg`，但 bridge
 本身不强制依赖 `gnss_comm`。只有启动 u-blox 适配器时才需要该包。
 
+### 星历与其他 GNSS 原始消息
+
+`serialized_ros_adapter.py` 默认订阅：
+
+```text
+/ublox_driver/ephem
+/ublox_driver/glo_ephem
+/ublox_driver/iono_params
+/ublox_driver/time_pulse_info
+```
+
+它将 ROS type、MD5 和序列化数据封装为 `V2XSerializedRos`。接收设备安装了对应
+消息包时，会自动反序列化并发布到：
+
+```text
+/v2x/remote/ublox_driver/ephem
+/v2x/remote/ublox_driver/glo_ephem
+/v2x/remote/ublox_driver/iono_params
+/v2x/remote/ublox_driver/time_pulse_info
+```
+
+未安装对应类型时，原始数据仍保留在 `/v2x/rx/serialized_ros`，不会丢失。
+自定义消息列表：
+
+```bash
+rosrun v2x_obu_bridge serialized_ros_adapter.py \
+  _input_topics:="[/ublox_driver/ephem,/my_gnss/custom]"
+```
+
 ## 手动位置交互样例
 
 发送模拟上海 LLA、5 m/s 东向速度和四元数：
@@ -212,6 +244,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 测试覆盖 UDP 分片、乱序重组、CRC、重复消息窗口、身份冲突和自环抑制。
+GitHub Actions 还会在 ROS Noetic 容器中执行真实 `catkin_make`。
 
 ## 参考
 

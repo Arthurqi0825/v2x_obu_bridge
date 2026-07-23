@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  protocol-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: python -m unittest discover -s tests -v
+      - run: python -m py_compile scripts/*.py tests/*.py
+
+  ros-noetic-build:
+    runs-on: ubuntu-latest
+    container: ros:noetic-ros-core-focal
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ROS message dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ros-noetic-geometry-msgs \
+            ros-noetic-sensor-msgs
+      - name: Build catkin package
+        shell: bash
+        run: |
+          source /opt/ros/noetic/setup.bash
+          mkdir -p /tmp/catkin_ws/src
+          ln -s "$GITHUB_WORKSPACE" /tmp/catkin_ws/src/v2x_obu_bridge
+          cd /tmp/catkin_ws
+          catkin_make

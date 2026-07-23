@@ -16,6 +16,8 @@ rx_position_topic: "/v2x/rx/position"
 latency_topic: "/v2x/latency"
 tx_gnss_raw_topic: "/v2x/tx/gnss_raw"
 rx_gnss_raw_topic: "/v2x/rx/gnss_raw"
+tx_serialized_ros_topic: "/v2x/tx/serialized_ros"
+rx_serialized_ros_topic: "/v2x/rx/serialized_ros"
 identity_status_topic: "/v2x/identity_status"
 
 max_datagram_bytes: 1200

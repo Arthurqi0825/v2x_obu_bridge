@@ -16,6 +16,7 @@ add_message_files(
   V2XFrame.msg
   V2XLatency.msg
   V2XPosition.msg
+  V2XSerializedRos.msg
 )
 
 generate_messages(
@@ -32,6 +33,7 @@ catkin_package(
 catkin_install_python(PROGRAMS
   scripts/obu_udp_bridge.py
   scripts/gnss_comm_adapter.py
+  scripts/serialized_ros_adapter.py
   scripts/receiver_pvt_adapter.py
   scripts/example_v2x_publisher.py
   scripts/example_v2x_subscriber.py

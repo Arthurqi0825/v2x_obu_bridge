@@ -65,7 +65,13 @@ def load_bridge_module():
 
     bridge_package = types.ModuleType("v2x_obu_bridge")
     bridge_messages = types.ModuleType("v2x_obu_bridge.msg")
-    for name in ("V2XFrame", "V2XGnssRaw", "V2XLatency", "V2XPosition"):
+    for name in (
+        "V2XFrame",
+        "V2XGnssRaw",
+        "V2XLatency",
+        "V2XPosition",
+        "V2XSerializedRos",
+    ):
         setattr(bridge_messages, name, DummyMessage)
     bridge_package.msg = bridge_messages
     sys.modules["v2x_obu_bridge"] = bridge_package

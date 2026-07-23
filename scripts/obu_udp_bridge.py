@@ -20,6 +20,7 @@ from v2x_obu_bridge.msg import (
     V2XGnssRaw,
     V2XLatency,
     V2XPosition,
+    V2XSerializedRos,
 )
 
 
@@ -29,6 +30,7 @@ FLAG_FRAGMENTED = 0x01
 TYPE_RAW = 0
 TYPE_POSITION = 1
 TYPE_GNSS_RAW = 2
+TYPE_SERIALIZED_ROS = 3
 # magic, version, type, flags, priority, sequence, message_id, send_ns,
 # ttl_ms, fragment_index, fragment_count, total_len, crc32,
 # sender_id_len, sender_uid_len, target_id_len, target_uid_len
@@ -93,6 +95,12 @@ class ObuUdpBridge(object):
             "rx_gnss_raw": rospy.get_param(
                 "~rx_gnss_raw_topic", "/v2x/rx/gnss_raw"
             ),
+            "tx_serialized_ros": rospy.get_param(
+                "~tx_serialized_ros_topic", "/v2x/tx/serialized_ros"
+            ),
+            "rx_serialized_ros": rospy.get_param(
+                "~rx_serialized_ros_topic", "/v2x/rx/serialized_ros"
+            ),
             "latency": rospy.get_param("~latency_topic", "/v2x/latency"),
             "identity_status": rospy.get_param(
                 "~identity_status_topic", "/v2x/identity_status"
@@ -132,10 +140,16 @@ class ObuUdpBridge(object):
             TYPE_GNSS_RAW: rospy.Publisher(
                 self.topics["rx_gnss_raw"], V2XGnssRaw, queue_size=100
             ),
+            TYPE_SERIALIZED_ROS: rospy.Publisher(
+                self.topics["rx_serialized_ros"],
+                V2XSerializedRos,
+                queue_size=100,
+            ),
         }
         self.message_classes = {
             TYPE_POSITION: V2XPosition,
             TYPE_GNSS_RAW: V2XGnssRaw,
+            TYPE_SERIALIZED_ROS: V2XSerializedRos,
         }
         self.latency_pub = rospy.Publisher(
             self.topics["latency"], V2XLatency, queue_size=100
@@ -158,6 +172,12 @@ class ObuUdpBridge(object):
                 self.topics["tx_gnss_raw"],
                 V2XGnssRaw,
                 self._send_gnss_raw,
+                queue_size=100,
+            ),
+            rospy.Subscriber(
+                self.topics["tx_serialized_ros"],
+                V2XSerializedRos,
+                self._send_serialized_ros,
                 queue_size=100,
             ),
         ]
@@ -257,6 +277,29 @@ class ObuUdpBridge(object):
             "",
             "",
             1000,
+            payload,
+        )
+
+    def _send_serialized_ros(self, message):
+        sequence, message_id = self._next_ids()
+        message.sequence = sequence
+        message.sender_id = self.device_id
+        message.device_uid = self.device_uid
+        message.session_id = self.session_id
+        message.send_time = rospy.Time.now()
+        message.receive_time = rospy.Time()
+        payload = self._serialize_ros(message)
+        self._send_payload(
+            TYPE_SERIALIZED_ROS,
+            1,
+            sequence,
+            message_id,
+            message.sender_id,
+            message.device_uid,
+            message.session_id,
+            "",
+            "",
+            5000,
             payload,
         )
 
