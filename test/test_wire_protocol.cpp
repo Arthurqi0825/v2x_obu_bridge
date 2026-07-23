@@ -129,3 +129,8 @@ TEST(WireProtocol, RejectsInvalidIdentityAndLimits) {
       envelope, payload, 200U, 10U, &datagrams, &error));
   EXPECT_EQ("sender UID is invalid", error);
 }
+
+int main(int argc, char** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
