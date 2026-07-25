@@ -64,6 +64,11 @@ jobs:
               catkin_make
               source /tmp/catkin_ws/devel/setup.bash
               rosmsg show gnss_comm/GnssPVTSolnMsg
+              rosmsg show v2x_obu_bridge/V2XTimeSyncStatus
+              roslaunch --nodes v2x_obu_bridge \
+                time_sync_monitor.launch
+              roslaunch --nodes v2x_obu_bridge \
+                receiver_pvt_example.launch
               roslaunch --nodes v2x_obu_bridge \
                 receiver_pvt_obu_sample.launch
               catkin_make run_tests_v2x_obu_bridge

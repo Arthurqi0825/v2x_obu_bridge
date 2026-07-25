@@ -77,6 +77,7 @@ bridge 只负责 ROS 消息与 UDP 线协议之间的转换。OBU 可以是透�
 | 接收 | `/v2x/rx/serialized_ros` | `v2x_obu_bridge/V2XSerializedRos` |
 | 发送/接收调试 | `/v2x/{tx,rx}/raw` | `v2x_obu_bridge/V2XFrame` |
 | 时延 | `/v2x/latency` | `v2x_obu_bridge/V2XLatency` |
+| 本机时间同步状态 | `/v2x/time_sync_status` | `v2x_obu_bridge/V2XTimeSyncStatus` |
 | 身份状态 | `/v2x/identity_status` | `std_msgs/String` |
 
 `V2XPosition` 复用标准 ROS 类型：
@@ -139,14 +140,16 @@ roslaunch v2x_obu_bridge obu_bridge.launch
 如果只传输已有的 `/v2x/tx/*` 消息，不接入 `ublox_driver`，可以跳过
 `fetch_gnss_dependencies.sh`。
 
-无需编辑 YAML。默认值：
+当前 `config/default.yaml` 选择 `vehicle-b`，另外两台车只需切换相邻注释行：
 
 ```text
 OBU:        192.168.0.101:7201
 本机监听:   0.0.0.0:7202
-device_id: <主机名>-<device_uid 前 8 位>
+device_id: vehicle-b
 device_uid: SHA256(machine-id + MAC) 的前 128 位
 ```
+
+`device_uid` 保持为空即可自动生成，不需要手写 32 位值。
 
 `fetch_gnss_dependencies.sh` 会把经过本项目验证的 `gnss_comm` 和
 `ublox_driver` 固定版本克隆到同一 `src/` 目录。已有仓库不会被覆盖。使用
@@ -157,6 +160,59 @@ vcs import . < v2x_obu_bridge/dependencies.repos
 ```
 
 如需覆盖参数，复制 `config/default.yaml`，或直接设置私有参数。
+
+## Receiver PVT 实机快速启动
+
+`fetch_gnss_dependencies.sh` 只负责下载固定版本的 `gnss_comm` 和
+`ublox_driver`，不会自动启动驱动。完成 `catkin_make` 后，两台车都按以下顺序
+启动。
+
+终端 1，单独运行现有 u-blox F9P 驱动：
+
+```bash
+source ~/v2x_ws/devel/setup.bash
+roslaunch ublox_driver ublox_driver.launch
+```
+
+先确认真实 PVT 已发布：
+
+```bash
+rostopic hz /ublox_driver/receiver_pvt
+rostopic echo -n 1 /ublox_driver/receiver_pvt
+```
+
+终端 2，再运行 PVT 适配与 OBU bridge：
+
+```bash
+source ~/v2x_ws/devel/setup.bash
+roslaunch v2x_obu_bridge receiver_pvt_example.launch
+```
+
+该 launch 已包含：
+
+- `receiver_pvt_adapter.py`：`receiver_pvt` → `/v2x/tx/position`；
+- C++ OBU bridge；
+- GNSS raw 和星历适配器；
+- 接收显示节点；
+- `/v2x/time_sync_status` 时间同步监控节点。
+
+不要再同时启动 `obu_bridge.launch`，否则两个 bridge 会争用 UDP `7202`。
+
+逐级检查：
+
+```bash
+rostopic hz /ublox_driver/receiver_pvt
+rostopic hz /v2x/tx/position
+rostopic echo /v2x/rx/position
+rostopic echo /v2x/latency
+```
+
+如果希望把 chrony 状态同时写入 workspace：
+
+```bash
+roslaunch v2x_obu_bridge receiver_pvt_example.launch \
+  time_sync_log_dir:=$HOME/v2x_ws/log/time_sync
+```
 
 ## 实机部署
 
@@ -182,50 +238,53 @@ date --iso-8601=ns
 不要在同一 shell 中交替 source Melodic 和 Noetic。执行过错误环境时，打开新终端
 再继续。
 
-### 2A. ROS Noetic / Ubuntu 20.04
+### 2. 安装 ROS 依赖（Melodic/Noetic 通用）
+
+先设置本机实际发行版：
 
 ```bash
-source /opt/ros/noetic/setup.bash
+# 二选一
+export ROS_DISTRO=melodic
+# export ROS_DISTRO=noetic
+
+source /opt/ros/$ROS_DISTRO/setup.bash
+```
+
+使用 `ros-${ROS_DISTRO}-*` 统一安装 ROS 包；只有 rosdep/vcstool 的 Python 包名
+随发行版变化：
+
+```bash
+if [ "$ROS_DISTRO" = "noetic" ]; then
+  ROS_PYTHON_PACKAGES="python3-rosdep python3-vcstool"
+else
+  ROS_PYTHON_PACKAGES="python-rosdep python-vcstool"
+fi
 
 sudo apt-get update
 sudo apt-get install -y \
-  build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
-  libssl-dev \
-  python3-rosdep python3-vcstool \
-  ros-noetic-catkin ros-noetic-geometry-msgs ros-noetic-nav-msgs \
-  ros-noetic-roscpp ros-noetic-rospy ros-noetic-roslib \
-  ros-noetic-sensor-msgs ros-noetic-std-msgs
+  build-essential git chrony \
+  libboost-all-dev libeigen3-dev libgoogle-glog-dev libssl-dev \
+  $ROS_PYTHON_PACKAGES \
+  ros-${ROS_DISTRO}-catkin \
+  ros-${ROS_DISTRO}-geometry-msgs \
+  ros-${ROS_DISTRO}-nav-msgs \
+  ros-${ROS_DISTRO}-rosbag \
+  ros-${ROS_DISTRO}-roscpp \
+  ros-${ROS_DISTRO}-rospy \
+  ros-${ROS_DISTRO}-roslib \
+  ros-${ROS_DISTRO}-sensor-msgs \
+  ros-${ROS_DISTRO}-std-msgs
 ```
 
-Noetic 节点使用 Python 3。验证：
+验证：
 
 ```bash
-python3 --version
 rosversion -d
+test "$(rosversion -d)" = "$ROS_DISTRO"
 ```
 
-### 2B. ROS Melodic / Ubuntu 18.04
-
-```bash
-source /opt/ros/melodic/setup.bash
-
-sudo apt-get update
-sudo apt-get install -y \
-  build-essential git libboost-all-dev libeigen3-dev libgoogle-glog-dev \
-  libssl-dev \
-  python-rosdep python-vcstool \
-  ros-melodic-catkin ros-melodic-geometry-msgs ros-melodic-nav-msgs \
-  ros-melodic-roscpp ros-melodic-rospy ros-melodic-roslib \
-  ros-melodic-sensor-msgs ros-melodic-std-msgs
-```
-
-Melodic 默认使用 Python 2.7。不要把脚本强制改成 Python 3；catkin 生成的可执行
-包装会选择 Melodic 的解释器。验证：
-
-```bash
-python --version
-rosversion -d
-```
+Noetic 使用 Python 3，Melodic 使用 Python 2.7。脚本均通过 catkin 的
+`rosrun/roslaunch` 启动，不要手动更换解释器。
 
 ### 3. 创建工作空间并安装源码
 
@@ -268,19 +327,15 @@ rospack find v2x_obu_bridge
 rosmsg show v2x_obu_bridge/V2XPosition
 ```
 
-按设备使用的发行版选择一个配置块写入 `~/.bashrc`：
+在 `~/.bashrc` 中将第一行设置为本机实际发行版：
 
 ```bash
-# Noetic
-source /opt/ros/noetic/setup.bash
-source ~/v2x_ws/devel/setup.bash
-
-# Melodic
-source /opt/ros/melodic/setup.bash
+V2X_ROS_DISTRO=noetic  # Melodic 设备改为 melodic
+source /opt/ros/${V2X_ROS_DISTRO}/setup.bash
 source ~/v2x_ws/devel/setup.bash
 ```
 
-同一用户的 `~/.bashrc` 中只能启用其中一组。
+同一 shell 不要同时 source 两种 ROS 发行版。
 
 ### 5. 首次无 GNSS 启动
 
@@ -317,7 +372,7 @@ cp ~/v2x_ws/src/v2x_obu_bridge/config/default.yaml \
 
 | 参数 | 默认值 | 说明 |
 |---|---:|---|
-| `device_id` | 空 | 空值自动生成 `<hostname>-<UID前8位>` |
+| `device_id` | `vehicle-b` | 三车部署时选择配置中的 `vehicle-a/b/c` |
 | `device_uid` | 空 | 空值由 machine-id 和 MAC 派生；也可填写 32 位十六进制 |
 | `obu_ip` | `192.168.0.101` | bridge 发送 UDP 的目标 IP |
 | `obu_tx_port` | `7201` | OBU 接收上位机数据的端口 |
@@ -482,7 +537,8 @@ rostopic echo -n 1 /ublox_driver/receiver_pvt
 
 没有卫星信号、接收机未启用相应 UBX 消息或串口权限不足时，部分话题不会发布。
 
-完成验证后可用一个 launch 启动驱动和整个 V2X 链路：
+推荐按照前面的 Receiver PVT 快速启动分两个终端运行。若不需要独立管理
+`ublox_driver`，也可用一个 launch 启动驱动和整个 V2X 链路：
 
 ```bash
 roslaunch v2x_obu_bridge ublox_v2x_system.launch \
@@ -694,14 +750,102 @@ demo_latency=(receive-send)=2.431 ms
 一程时延要求两台上位机使用 PTP、chrony 或 GNSS PPS 同步系统时钟。未同步时，
 该值包含两台设备的时钟偏差；发送时间和接收时间本身仍可用于离线校正。
 
-部署前检查时间状态：
+### 配置 chrony
+
+选择两台/多台车辆都能访问的同一个 NTP 服务器，例如 `192.168.10.1`。每台车
+执行：
+
+```bash
+rosrun v2x_obu_bridge configure_time_sync.sh 192.168.10.1
+```
+
+脚本会安装 chrony，在现有配置中加入一个有明确标记的
+`server 192.168.10.1 iburst prefer` 配置块，保存原始配置备份，重启服务并等待
+系统偏差进入 10 ms。首次执行的 `makestep` 可能跳变系统时间，因此应在启动
+rosbag、定位算法和其他时间敏感程序之前运行。
+
+手工检查：
 
 ```bash
 timedatectl status
-chronyc tracking       # 使用 chrony 时
+chronyc tracking
 chronyc sources -v
+chronyc waitsync 12 0.01 0 5
 rosparam get /use_sim_time
 ```
+
+### 将同步状态记录到 ROS 和文件
+
+`receiver_pvt_example.launch` 默认启动 `time_sync_monitor.py`，每秒读取
+`chronyc -c tracking` 并发布：
+
+```text
+/v2x/time_sync_status
+```
+
+消息包含：
+
+- 本机相对 chrony/NTP 时钟的 `system_time_offset_sec`；
+- 最近偏差和 RMS 偏差；
+- `root_delay_sec`、`root_dispersion_sec`；
+- `|offset| + dispersion + root_delay/2` 误差上界；
+- stratum、参考源、更新时间和同步状态。
+
+只发布 ROS topic：
+
+```bash
+roslaunch v2x_obu_bridge time_sync_monitor.launch
+rostopic echo /v2x/time_sync_status
+```
+
+同时保存到 workspace 指定目录：
+
+```bash
+roslaunch v2x_obu_bridge time_sync_monitor.launch \
+  log_dir:=$HOME/v2x_ws/log/time_sync
+```
+
+文件格式为逐行 JSON：
+
+```text
+~/v2x_ws/log/time_sync/time_sync_<host>_<time>.jsonl
+```
+
+启动完整 PVT 链路时直接传递日志目录：
+
+```bash
+roslaunch v2x_obu_bridge receiver_pvt_example.launch \
+  time_sync_log_dir:=$HOME/v2x_ws/log/time_sync
+```
+
+### 录制 V2X latency 与时间同步偏差
+
+以下脚本每五分钟切分 rosbag，并同时录制 `/v2x/latency`、
+`/v2x/time_sync_status`、F9P 和 V2X 收发话题：
+
+```bash
+rosrun v2x_obu_bridge record_v2x_bag.sh \
+  $HOME/v2x_ws/log/bags
+```
+
+第二个参数可以修改切分周期：
+
+```bash
+rosrun v2x_obu_bridge record_v2x_bag.sh \
+  $HOME/v2x_ws/log/bags 10m
+```
+
+回放/检查：
+
+```bash
+rosbag info $HOME/v2x_ws/log/bags/*.bag
+rostopic echo /v2x/time_sync_status
+rostopic echo /v2x/latency
+```
+
+`root_delay_sec` 是 chrony 到参考时钟的累计网络路径延迟，不是 OBU 消息时延。
+分析 OBU 单程 latency 时，应将同一时刻的两车 `system_time_offset_sec` 一起保存，
+用来判断 `receive_time - send_time` 是否受系统时钟偏差影响。
 
 建议：
 
@@ -746,8 +890,9 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-如果 `ublox_driver` 由另一个服务管理，把 `receiver_pvt_example.launch` 换成
-`obu_bridge.launch`。启用并查看日志：
+如果 `ublox_driver` 由另一个服务管理，把上面 `ExecStart` 中的
+`ublox_v2x_system.launch` 改为 `receiver_pvt_example.launch`，避免重复启动
+驱动。启用并查看日志：
 
 ```bash
 sudo systemctl daemon-reload

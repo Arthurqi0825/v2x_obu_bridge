@@ -1,0 +1,16 @@
+<launch>
+  <arg name="topic" default="/v2x/time_sync_status"/>
+  <arg name="rate" default="1.0"/>
+  <arg name="max_abs_offset_sec" default="0.01"/>
+  <arg name="log_dir" default=""/>
+
+  <node pkg="v2x_obu_bridge"
+        type="time_sync_monitor.py"
+        name="v2x_time_sync_monitor"
+        output="screen">
+    <param name="topic" value="$(arg topic)"/>
+    <param name="rate" value="$(arg rate)"/>
+    <param name="max_abs_offset_sec" value="$(arg max_abs_offset_sec)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+</launch>

@@ -22,6 +22,7 @@ add_message_files(
   V2XLatency.msg
   V2XPosition.msg
   V2XSerializedRos.msg
+  V2XTimeSyncStatus.msg
 )
 
 generate_messages(
@@ -83,7 +84,14 @@ catkin_install_python(PROGRAMS
   scripts/example_v2x_subscriber.py
   scripts/example_cluster_publisher.py
   scripts/example_cluster_subscriber.py
+  scripts/time_sync_monitor.py
   sample/scripts/manual_receiver_pvt_publisher.py
+  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
+
+install(PROGRAMS
+  scripts/configure_time_sync.sh
+  scripts/record_v2x_bag.sh
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 

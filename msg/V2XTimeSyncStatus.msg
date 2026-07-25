@@ -1,0 +1,20 @@
+# Local chrony/NTP synchronisation state sampled by time_sync_monitor.py.
+std_msgs/Header header
+string host
+bool available
+bool synchronized
+string reference_id
+uint32 stratum
+float64 reference_time_unix_sec
+float64 system_time_offset_sec
+float64 last_offset_sec
+float64 rms_offset_sec
+float64 frequency_ppm
+float64 residual_frequency_ppm
+float64 skew_ppm
+float64 root_delay_sec
+float64 root_dispersion_sec
+float64 estimated_error_bound_sec
+float64 update_interval_sec
+string leap_status
+string error

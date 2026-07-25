@@ -1,9 +1,12 @@
 # Works without per-device edits. The bridge derives device_uid from machine-id
 # + MAC, then device_id as "<hostname>-<UID first 8 chars>". Set these only when
 # explicit names are required.
-device_id: ""
-device_uid: ""
+# device_id: "vehicle-a"
+device_id: "vehicle-b"
+# device_id: "vehicle-c"
 
+device_uid: ""
+# device uid = /etc/machine-id + 网卡 MAC
 # OBU transparent-transmission endpoint.
 obu_ip: "192.168.0.101"
 obu_tx_port: 7201

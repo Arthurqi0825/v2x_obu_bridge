@@ -1,7 +1,13 @@
 <launch>
   <arg name="config" default="$(find v2x_obu_bridge)/config/default.yaml"/>
+  <arg name="start_time_sync_monitor" default="true"/>
+  <arg name="time_sync_log_dir" default=""/>
   <include file="$(find v2x_obu_bridge)/launch/obu_bridge.launch">
     <arg name="config" value="$(arg config)"/>
+  </include>
+  <include if="$(arg start_time_sync_monitor)"
+           file="$(find v2x_obu_bridge)/launch/time_sync_monitor.launch">
+    <arg name="log_dir" value="$(arg time_sync_log_dir)"/>
   </include>
   <node pkg="v2x_obu_bridge"
         type="receiver_pvt_adapter.py"
