@@ -60,7 +60,7 @@ class ObuUdpBridge(object):
         self.duplicate_cache_size = int(
             rospy.get_param("~duplicate_cache_size", 4096)
         )
-        self.obu_ip = rospy.get_param("~obu_ip", "192.168.0.101")
+        self.obu_ip = rospy.get_param("~obu_ip", "192.168.1.101")
         self.obu_tx_port = int(rospy.get_param("~obu_tx_port", 7201))
         self.local_bind_ip = rospy.get_param("~local_bind_ip", "0.0.0.0")
         self.local_rx_port = int(rospy.get_param("~local_rx_port", 7202))

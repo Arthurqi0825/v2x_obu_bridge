@@ -8,7 +8,7 @@ device_id: "vehicle-b"
 device_uid: ""
 # device uid = /etc/machine-id + 网卡 MAC
 # OBU transparent-transmission endpoint.
-obu_ip: "192.168.0.101"
+obu_ip: "192.168.1.101"
 obu_tx_port: 7201
 local_bind_ip: "0.0.0.0"
 local_rx_port: 7202

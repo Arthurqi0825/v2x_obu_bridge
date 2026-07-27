@@ -143,7 +143,7 @@ roslaunch v2x_obu_bridge obu_bridge.launch
 当前 `config/default.yaml` 选择 `vehicle-b`，另外两台车只需切换相邻注释行：
 
 ```text
-OBU:        192.168.0.101:7201
+OBU:        192.168.1.101:7201
 本机监听:   0.0.0.0:7202
 device_id: vehicle-b
 device_uid: SHA256(machine-id + MAC) 的前 128 位
@@ -262,7 +262,7 @@ fi
 
 sudo apt-get update
 sudo apt-get install -y \
-  build-essential git chrony \
+  build-essential git chrony linuxptp ethtool tcpdump \
   libboost-all-dev libeigen3-dev libgoogle-glog-dev libssl-dev \
   $ROS_PYTHON_PACKAGES \
   ros-${ROS_DISTRO}-catkin \
@@ -374,7 +374,7 @@ cp ~/v2x_ws/src/v2x_obu_bridge/config/default.yaml \
 |---|---:|---|
 | `device_id` | `vehicle-b` | 三车部署时选择配置中的 `vehicle-a/b/c` |
 | `device_uid` | 空 | 空值由 machine-id 和 MAC 派生；也可填写 32 位十六进制 |
-| `obu_ip` | `192.168.0.101` | bridge 发送 UDP 的目标 IP |
+| `obu_ip` | `192.168.1.101` | bridge 发送 UDP 的目标 IP |
 | `obu_tx_port` | `7201` | OBU 接收上位机数据的端口 |
 | `local_bind_ip` | `0.0.0.0` | 本机监听地址 |
 | `local_rx_port` | `7202` | 本机接收 OBU 数据的端口 |
@@ -397,7 +397,7 @@ roslaunch v2x_obu_bridge obu_bridge.launch \
 
 ```bash
 rosrun v2x_obu_bridge obu_udp_bridge_cpp \
-  _obu_ip:=192.168.0.101 \
+  _obu_ip:=192.168.1.101 \
   _obu_tx_port:=7201 \
   _local_rx_port:=7202
 ```
@@ -420,9 +420,9 @@ OBU 接收上位机数据的端口为 `7201`。两端设备都启动本 bridge �
 上位机网卡需与 OBU 位于同一子网，例如：
 
 ```bash
-sudo ip address add 192.168.0.10/24 dev eth0
+sudo ip address add 192.168.1.10/24 dev eth0
 sudo ip link set eth0 up
-ping -c 3 192.168.0.101
+ping -c 3 192.168.1.101
 ```
 
 持久 IP 应使用设备上的 NetworkManager、netplan 或 ifupdown 配置；上面的
@@ -578,7 +578,7 @@ manual GnssPVTSolnMsg
   → /ublox_driver/receiver_pvt
   → receiver_pvt_adapter
   → /v2x/tx/position
-  → OBU 192.168.0.101:7201
+  → OBU 192.168.1.101:7201
 ```
 
 运行期间也可以立即修改下一帧：
@@ -749,6 +749,119 @@ demo_latency=(receive-send)=2.431 ms
 
 一程时延要求两台上位机使用 PTP、chrony 或 GNSS PPS 同步系统时钟。未同步时，
 该值包含两台设备的时钟偏差；发送时间和接收时间本身仍可用于离线校正。
+
+### PTP 硬件同步：OBU Master → 上位机 Slave
+
+仓库提供两个独立脚本：
+
+| 脚本 | 运行位置 | 时间方向 |
+|---|---|---|
+| `time_sync/ptp_obu_master.sh` | OBU | GNSS 驯服的 `CLOCK_REALTIME` → OBU 网卡 PHC → PTP Master |
+| `time_sync/ptp_host_slave.sh` | ROS 上位机 | PTP Slave → 上位机网卡 PHC → `CLOCK_REALTIME` |
+
+这种模式要求 OBU 的系统时钟已经由 GNSS/PPS 驯服，并且 OBU 与上位机网卡都支持
+PTP 硬件时间戳。先在两端检查：
+
+```bash
+ethtool -T eth0                 # OBU
+ethtool -T enp0s31f6            # 上位机，替换为实际网卡
+```
+
+必须包含：
+
+```text
+hardware-transmit
+hardware-receive
+hardware-raw-clock
+```
+
+上位机查找仓库脚本：
+
+```bash
+BRIDGE_DIR=$(rospack find v2x_obu_bridge)
+ls "$BRIDGE_DIR/time_sync/ptp_host_slave.sh"
+ls "$BRIDGE_DIR/time_sync/ptp_obu_master.sh"
+```
+
+当前 OBU 管理地址为 `192.168.1.101`。从 ROS 上位机执行 `scp`，将 Master
+脚本复制到 OBU，然后赋予执行权限：
+
+```bash
+scp "$BRIDGE_DIR/time_sync/ptp_obu_master.sh" \
+  root@192.168.1.101:/root/ptp_obu_master.sh
+
+ssh root@192.168.1.101 \
+  'chmod +x /root/ptp_obu_master.sh'
+```
+
+先在 OBU 启动 Master：
+
+```bash
+ssh root@192.168.1.101 \
+  '/root/ptp_obu_master.sh start eth0'
+```
+
+再在 ROS 上位机启动 Slave：
+
+```bash
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh" start enp0s31f6
+```
+
+如果不传网卡名，脚本会交互选择：
+
+```bash
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh"
+```
+
+检查上位机状态和实时日志：
+
+```bash
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh" status
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh" logs
+```
+
+正常时 `ptp4l` 会进入 `SLAVE`，`phc2sys` 伺服状态会稳定到 `s2`。还可检查：
+
+```bash
+sudo pmc -u -b 0 'GET PORT_DATA_SET'
+sudo pmc -u -b 0 'GET CURRENT_DATA_SET'
+sudo pmc -u -b 0 'GET TIME_STATUS_NP'
+sudo tcpdump -ni enp0s31f6 'udp port 319 or udp port 320'
+```
+
+PTP 运行日志位于：
+
+```text
+OBU:    /run/v2x-ptp-master/{ptp4l,phc2sys}.log
+Host:   /run/v2x-ptp-slave/{ptp4l,phc2sys}.log
+```
+
+`/run` 重启后会清空。需要保存到 workspace 时：
+
+```bash
+mkdir -p "$HOME/v2x_ws/log/ptp"
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh" logs | \
+  tee -a "$HOME/v2x_ws/log/ptp/ptp_slave_$(date +%Y%m%d_%H%M%S).log"
+```
+
+停止 Slave 会自动恢复启动前正在运行的 chrony/systemd-timesyncd/ntp 服务：
+
+```bash
+sudo "$BRIDGE_DIR/time_sync/ptp_host_slave.sh" stop
+ssh root@192.168.1.101 '/root/ptp_obu_master.sh stop'
+```
+
+不要让 chrony、systemd-timesyncd 和 PTP Slave 同时调整上位机
+`CLOCK_REALTIME`。Slave 脚本会在启动时停止这些服务，并在 `stop` 时恢复。
+脚本强制使用硬件模式 `-H`；无 PHC 的网卡会直接报错，不会静默降级为软件时间戳。
+
+每辆车的 OBU—上位机如果是独立直连链路，可以各自运行一套 Master/Slave。如果
+多个 OBU Master 接入同一个二层网络和同一 PTP domain，BMCA 会在它们之间选出
+一个 Grandmaster，不能再假设每台上位机跟随自己的 OBU；这种拓扑应使用隔离
+VLAN/PTP domain，或统一使用一个 Grandmaster。
+
+PTP 模式下 chrony 已停止，因此 `/v2x/time_sync_status` 会显示 chrony
+不可用；此时把 `/v2x/latency` 录入 rosbag，并同时保存上述 PTP 日志。
 
 ### 配置 chrony
 

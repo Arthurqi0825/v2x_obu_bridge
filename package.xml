@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="2">
   <name>v2x_obu_bridge</name>
-  <version>1.4.0</version>
+  <version>1.5.0</version>
   <description>Zero-configuration C++/Python ROS1 UDP bridge for GNSS and vehicle-state exchange over V2X OBU/RSU links.</description>
 
   <maintainer email="96727833+Arthurqi0825@users.noreply.github.com">ZHANGZIQI</maintainer>

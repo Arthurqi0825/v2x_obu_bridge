@@ -361,7 +361,7 @@ class ObuUdpBridgeCpp {
                       5.0);
     private_nh_.param("duplicate_window_sec", duplicate_window_sec_, 30.0);
     private_nh_.param("duplicate_cache_size", duplicate_cache_size_, 4096);
-    private_nh_.param<std::string>("obu_ip", obu_ip_, "192.168.0.101");
+    private_nh_.param<std::string>("obu_ip", obu_ip_, "192.168.1.101");
     private_nh_.param("obu_tx_port", obu_tx_port_, 7201);
     private_nh_.param<std::string>("local_bind_ip",
                                    local_bind_ip_,

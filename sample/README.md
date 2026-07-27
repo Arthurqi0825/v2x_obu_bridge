@@ -58,7 +58,7 @@ rospack find ublox_driver
 默认 bridge 参数：
 
 ```text
-OBU IP:        192.168.0.101
+OBU IP:        192.168.1.101
 OBU RX port:   7201
 主机 RX port:  7202
 ```
@@ -187,7 +187,7 @@ rostopic hz /v2x/rx/position
 sudo tcpdump -ni eth0 'udp port 7201 or udp port 7202'
 ```
 
-应看到主机向本地 OBU `192.168.0.101:7201` 发送。接收端应看到本地 OBU 向主机
+应看到主机向本地 OBU `192.168.1.101:7201` 发送。接收端应看到本地 OBU 向主机
 `7202` 发送。完成 A→B 后交换角色，验证双向链路。
 
 ## 6. 切换到真实 u-blox

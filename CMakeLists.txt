@@ -92,6 +92,8 @@ catkin_install_python(PROGRAMS
 install(PROGRAMS
   scripts/configure_time_sync.sh
   scripts/record_v2x_bag.sh
+  time_sync/ptp_host_slave.sh
+  time_sync/ptp_obu_master.sh
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
@@ -107,8 +109,9 @@ install(DIRECTORY include/${PROJECT_NAME}/
   DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION}
 )
 
-install(DIRECTORY config launch sample
+install(DIRECTORY config launch sample time_sync
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
+  USE_SOURCE_PERMISSIONS
 )
 
 if(CATKIN_ENABLE_TESTING)
